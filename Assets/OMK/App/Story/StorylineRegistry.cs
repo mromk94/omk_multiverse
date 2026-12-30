@@ -584,7 +584,7 @@ namespace OMK.App.Story
             return _byId.TryGetValue(id ?? "", out s2) ? s2 : null;
         }
 
-        /// <summary>The player's active storyline (persisted; defaults to Kirinyaga — the Nairobi world).</summary>
+        /// <summary>The player's active storyline (persisted; defaults to Kirinyaga).</summary>
         public static Storyline Current => Get(PlayerProfile.StorylineId) ?? Kirinyaga;
 
         /// <summary>

@@ -13,9 +13,9 @@ namespace OMK.Tests
     /// </summary>
     public class SectorReprojectionTests
     {
-        static readonly GeoCoordinate Virtual = SpatialAnchors.Nairobi;
+        static readonly GeoCoordinate Virtual = SpatialAnchors.Home;
         // Player's first real fix, ~5 km from the virtual anchor.
-        static readonly GeoCoordinate Real = GeoMath.DestinationPoint(SpatialAnchors.Nairobi, 0, 5000);
+        static readonly GeoCoordinate Real = GeoMath.DestinationPoint(SpatialAnchors.Home, 0, 5000);
 
         [Test]
         public void Reproject_PreservesDistanceAndBearing_FromPlayer()

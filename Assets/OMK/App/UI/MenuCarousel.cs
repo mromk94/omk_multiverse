@@ -23,7 +23,7 @@ namespace OMK.App
         const float SpreadDeg = 26f;       // wheel tilt per item
         const float Curve = 0.82f;         // <1 squashes distant items together (wheel curvature)
         const float VisibleRange = 3.4f;   // items beyond this are fully faded
-        const float CardW = 600f;
+        const float CardW = 644f;
         const float CardH = 132f;
         const float DefaultFocusOffset = 120f;  // focused card sits this far above viewport centre
 
@@ -149,12 +149,21 @@ namespace OMK.App
 
                 it.Label = OMKTheme.TextAt(it.Root, "Label", entries[i].Label,
                     new Vector2(0f, 1f), new Vector2(1f, 1f),
-                    new Vector2(56f, -84f), new Vector2(-70f, -28f),
+                    new Vector2(56f, -84f), new Vector2(-24f, -28f),
                     OMKTheme.Label, TextAlignmentOptions.MidlineLeft, OMKTheme.TextPrimary, FontStyles.Bold, 4f);
+                // Long storyline titles shrink instead of wrapping into the sub line.
+                it.Label.enableAutoSizing = true;
+                it.Label.fontSizeMin = 18f;
+                it.Label.fontSizeMax = OMKTheme.Label;
+                it.Label.textWrappingMode = TextWrappingModes.NoWrap;
+
                 it.Sub = OMKTheme.TextAt(it.Root, "Sub", entries[i].Sub,
                     new Vector2(0f, 1f), new Vector2(1f, 1f),
-                    new Vector2(56f, -116f), new Vector2(-70f, -82f),
+                    new Vector2(56f, -122f), new Vector2(-24f, -82f),
                     OMKTheme.Caption, TextAlignmentOptions.MidlineLeft, OMKTheme.TextSecondary, FontStyles.Normal, 1f);
+                it.Sub.enableAutoSizing = true;
+                it.Sub.fontSizeMin = 13f;
+                it.Sub.fontSizeMax = OMKTheme.Caption;
 
                 // Optional status chip, top-right.
                 RectTransform chipRect = OMKTheme.Rect(it.Root, "Chip",

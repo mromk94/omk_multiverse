@@ -17,9 +17,9 @@ namespace OMK.EditorTools
     /// </summary>
     public sealed class HuntSimulatorWindow : EditorWindow
     {
-        double _lat = SimulatedHuntWorld.NairobiAnchor.Latitude;
-        double _lon = SimulatedHuntWorld.NairobiAnchor.Longitude;
-        double _alt = SimulatedHuntWorld.NairobiAnchor.Altitude;
+        double _lat = SimulatedHuntWorld.HomeAnchor.Latitude;
+        double _lon = SimulatedHuntWorld.HomeAnchor.Longitude;
+        double _alt = SimulatedHuntWorld.HomeAnchor.Altitude;
         float _accuracy = 5f;
         float _heading;
         float _nudgeStep = 10f;
@@ -155,7 +155,7 @@ namespace OMK.EditorTools
             EditorGUILayout.BeginHorizontal();
             EditorGUILayout.LabelField("Session: " + (hunt.Session != null ? hunt.State.ToString() : "none"), GUILayout.Width(160));
             if (hunt.Session == null && GUILayout.Button("Begin (simulated world)"))
-                hunt.BeginHunt(SimulatedHuntWorld.CreateNairobi());
+                hunt.BeginHunt(SimulatedHuntWorld.CreateHome());
             if (hunt.Session != null && GUILayout.Button("End"))
                 hunt.EndHunt();
             if (hunt.State == HuntState.Active && GUILayout.Button("Pause"))

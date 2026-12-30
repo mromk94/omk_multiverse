@@ -21,6 +21,7 @@ namespace OMK.App
         readonly IQuestService _quests;
         readonly MenuCarousel _wheel;
         readonly SignalTicker _oracle;
+        static readonly char[] _traditionCut = { '—', ',', ';' };
         int _lastFocus = -1;
         float _refresh;
 
@@ -105,7 +106,7 @@ namespace OMK.App
             else { chip = Mathf.RoundToInt(done * 100f) + "%"; chipBg = OMKTheme.PanelSoft; }
 
             string tradition = s.Tradition;
-            int cut = tradition.IndexOf('—');
+            int cut = tradition.IndexOfAny(_traditionCut);
             if (cut > 0) tradition = tradition.Substring(0, cut).TrimEnd();
 
             return new MenuCarousel.Entry

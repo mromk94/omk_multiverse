@@ -63,7 +63,7 @@ namespace OMK.GPS
             _simFixTimer = 0f;
         }
 
-        /// <summary>Returns editor simulation to the default Nairobi wander.</summary>
+        /// <summary>Returns editor simulation to the default home-sector wander.</summary>
         public void ClearSimulatedFix()
         {
             _simOverride = false;
@@ -79,7 +79,7 @@ namespace OMK.GPS
             {
                 _simulating = true;
                 SetStatus(GpsStatus.Running);
-                OMKLog.Info(ServiceName, "Editor mode — emitting simulated fixes (Nairobi anchor, ~4–8m accuracy)");
+                OMKLog.Info(ServiceName, "Editor mode — emitting simulated fixes (Lagos anchor, ~4–8m accuracy)");
                 return;
             }
 
@@ -258,11 +258,12 @@ namespace OMK.GPS
                 return;
             }
 
-            // Slow ~20m wander around a Nairobi anchor so consumers see a
+            // Slow ~20m wander around the home anchor so consumers see a
             // moving fix at realistic accuracy values.
-            double lat = -1.2921 + System.Math.Sin(Time.time * 0.10) * 0.0002;
-            double lon = 36.8219 + System.Math.Cos(Time.time * 0.13) * 0.0002;
-            _current = new GeoCoordinate(lat, lon, 1660);
+            var home = OMK.Spatial.SpatialAnchors.Home;
+            double lat = home.Latitude + System.Math.Sin(Time.time * 0.10) * 0.0002;
+            double lon = home.Longitude + System.Math.Cos(Time.time * 0.13) * 0.0002;
+            _current = new GeoCoordinate(lat, lon, home.Altitude);
             _accuracy = 4f + Mathf.PingPong(Time.time * 0.5f, 4f);
         }
 

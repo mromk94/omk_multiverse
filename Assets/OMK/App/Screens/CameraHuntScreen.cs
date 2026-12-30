@@ -985,7 +985,7 @@ namespace OMK.App
             }
 
             HuntObjectView v = target.Value;
-            _distance.text = v.DistanceMeters.ToString("F0") + " m";
+            _distance.text = v.DistanceMeters.ToString("F0") + " m" + (snap.IsVirtualFix ? " · SIM" : "");
 
             switch (v.State)
             {

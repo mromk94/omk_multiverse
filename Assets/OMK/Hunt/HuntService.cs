@@ -108,7 +108,7 @@ namespace OMK.Hunt
         /// Indoor/virtual sessions anchor objects in the dead-reckoned
         /// frame. When the FIRST real GPS fix arrives the provider jumps
         /// the player to true position — anything already spawned keeps
-        /// its Nairobi-frame coordinates and becomes unreachable (markers
+        /// its virtual-frame coordinates and becomes unreachable (markers
         /// pinned at the rim, claims impossible or bogus). Re-project every
         /// live object around the real position, preserving each one's
         /// bearing/distance offset from the pre-jump virtual position, so
@@ -205,7 +205,7 @@ namespace OMK.Hunt
                     OMKLog.Warning(ServiceName, "Deploy on stale fix — GPS currently cold");
                 else
                 {
-                    origin = SimulatedHuntWorld.NairobiAnchor;
+                    origin = SimulatedHuntWorld.HomeAnchor;
                     OMKLog.Warning(ServiceName, "Deploy on sector anchor — no position fix yet");
                 }
             }

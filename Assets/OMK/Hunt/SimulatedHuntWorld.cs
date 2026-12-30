@@ -6,7 +6,7 @@ namespace OMK.Hunt
     /// <summary>
     /// Deterministic local treasure catalog for the Alpha 0.1 playable
     /// prototype. Positions are projected with <see cref="GeoMath.DestinationPoint"/>
-    /// from the Nairobi anchor the editor GPS simulation wanders around, so
+    /// from the home anchor the editor GPS simulation wanders around, so
     /// the world always surrounds the simulated player. A future server-fed
     /// catalog replaces this through the same <see cref="IHuntService.BeginHunt"/>
     /// entry point.
@@ -14,10 +14,10 @@ namespace OMK.Hunt
     public static class SimulatedHuntWorld
     {
         /// <summary>Matches the GPS editor-simulation anchor in GpsService.</summary>
-        public static readonly GeoCoordinate NairobiAnchor = OMK.Spatial.SpatialAnchors.Nairobi;
+        public static readonly GeoCoordinate HomeAnchor = OMK.Spatial.SpatialAnchors.Home;
 
-        /// <summary>Five treasures at fixed bearings/distances around the Nairobi anchor — deterministic across runs.</summary>
-        public static List<HuntObject> CreateNairobi() => Create(NairobiAnchor);
+        /// <summary>Five treasures at fixed bearings/distances around the home anchor — deterministic across runs.</summary>
+        public static List<HuntObject> CreateHome() => Create(HomeAnchor);
 
         /// <summary>
         /// The same five treasures projected around an arbitrary anchor —
@@ -36,7 +36,7 @@ namespace OMK.Hunt
                     "A fragment of trace-metal that fell with the last meteor shower over the plains."),
                 Make(anchor, "treasure-uhuru",    "Uhuru Fragment",   285, 140, 25, "CLASS II RELIC",
                     "Carried across the square on independence night — it still hums when held."),
-                Make(anchor, "treasure-keystone", "Nairobi Keystone", 330, 60,  30, "CLASS III RELIC",
+                Make(anchor, "treasure-keystone", "Harbour Keystone", 330, 60,  30, "CLASS III RELIC",
                     "The anchor stone every other trace bends toward. The city was mapped around it.")
             };
         }

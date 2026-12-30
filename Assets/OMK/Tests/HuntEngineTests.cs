@@ -11,7 +11,7 @@ namespace OMK.Tests
     /// </summary>
     public class HuntEngineTests
     {
-        static readonly GeoCoordinate Anchor = SimulatedHuntWorld.NairobiAnchor;
+        static readonly GeoCoordinate Anchor = SimulatedHuntWorld.HomeAnchor;
 
         HuntEngine _engine;
         HuntSettings _settings;
@@ -42,7 +42,7 @@ namespace OMK.Tests
         [Test]
         public void SimulatedWorld_HasFiveTreasures()
         {
-            var world = SimulatedHuntWorld.CreateNairobi();
+            var world = SimulatedHuntWorld.CreateHome();
             Assert.AreEqual(5, world.Count);
             foreach (HuntObject o in world)
                 Assert.IsTrue(o.Position.IsValid, o.Id + " has a valid position");
@@ -51,7 +51,7 @@ namespace OMK.Tests
         [Test]
         public void Begin_StartsSession_AllObjectsHidden()
         {
-            _engine.Begin(SimulatedHuntWorld.CreateNairobi());
+            _engine.Begin(SimulatedHuntWorld.CreateHome());
 
             Assert.AreEqual(HuntState.Active, _engine.State);
             Assert.AreEqual(5, _engine.Objects.Count);
@@ -61,7 +61,7 @@ namespace OMK.Tests
         [Test]
         public void Update_WithoutFix_LeavesEverythingHidden()
         {
-            _engine.Begin(SimulatedHuntWorld.CreateNairobi());
+            _engine.Begin(SimulatedHuntWorld.CreateHome());
             _engine.Update(0.1f, NoFix);
 
             Assert.AreEqual(5, _engine.Session.CountInState(DiscoveryState.Hidden));
@@ -72,7 +72,7 @@ namespace OMK.Tests
         [Test]
         public void Update_AtAnchor_ClassifiesByDistance()
         {
-            _engine.Begin(SimulatedHuntWorld.CreateNairobi());
+            _engine.Begin(SimulatedHuntWorld.CreateHome());
             _engine.Update(0.1f, Fix(Anchor));
 
             // Catalog: 45m, 60m, 80m, 95m inside 100m search → Nearby; 140m → Hidden.
@@ -86,7 +86,7 @@ namespace OMK.Tests
         [Test]
         public void Approaching_RevealsAndCollects_FullPlayerJourney()
         {
-            _engine.Begin(SimulatedHuntWorld.CreateNairobi());
+            _engine.Begin(SimulatedHuntWorld.CreateHome());
             _engine.Update(0.1f, Fix(Anchor));
 
             var revealed = new List<string>();
@@ -120,7 +120,7 @@ namespace OMK.Tests
         [Test]
         public void Interact_OnNonDiscoverable_ReturnsFalse()
         {
-            _engine.Begin(SimulatedHuntWorld.CreateNairobi());
+            _engine.Begin(SimulatedHuntWorld.CreateHome());
             _engine.Update(0.1f, Fix(Anchor));
 
             Assert.IsFalse(_engine.TryInteract("treasure-acacia")); // Nearby, not Discoverable
@@ -131,7 +131,7 @@ namespace OMK.Tests
         [Test]
         public void Interact_WithPoorAccuracy_ReturnsFalse()
         {
-            _engine.Begin(SimulatedHuntWorld.CreateNairobi());
+            _engine.Begin(SimulatedHuntWorld.CreateHome());
             HuntObject acacia = _engine.FindObject("treasure-acacia");
             GeoCoordinate near = Near(acacia, 5);
             _engine.Update(0.1f, Fix(near, accuracy: 50f)); // inside radius but bad fix
@@ -144,7 +144,7 @@ namespace OMK.Tests
         [Test]
         public void WalkingOutMidClaim_CancelsBackToDiscoverable()
         {
-            _engine.Begin(SimulatedHuntWorld.CreateNairobi());
+            _engine.Begin(SimulatedHuntWorld.CreateHome());
             HuntObject acacia = _engine.FindObject("treasure-acacia");
             GeoCoordinate near = Near(acacia, 5);
 
@@ -161,7 +161,7 @@ namespace OMK.Tests
         [Test]
         public void Pause_FreezesEvaluation_UntilResume()
         {
-            _engine.Begin(SimulatedHuntWorld.CreateNairobi());
+            _engine.Begin(SimulatedHuntWorld.CreateHome());
             _engine.Update(0.1f, Fix(Anchor));
             _engine.Pause();
 
@@ -181,7 +181,7 @@ namespace OMK.Tests
         [Test]
         public void End_ClearsSessionAndObjects()
         {
-            _engine.Begin(SimulatedHuntWorld.CreateNairobi());
+            _engine.Begin(SimulatedHuntWorld.CreateHome());
             _engine.Update(0.1f, Fix(Anchor));
             _engine.End();
 
@@ -194,7 +194,7 @@ namespace OMK.Tests
         [Test]
         public void Collect_AllFive_AccumulatesAllRewards()
         {
-            _engine.Begin(SimulatedHuntWorld.CreateNairobi());
+            _engine.Begin(SimulatedHuntWorld.CreateHome());
             int expected = 0;
             foreach (HuntObject o in _engine.Objects)
                 expected += o.RewardPoints; // 10+15+20+25+30 = 100
@@ -216,7 +216,7 @@ namespace OMK.Tests
         [Test]
         public void ApplySettings_ChangesThresholdsLive()
         {
-            _engine.Begin(SimulatedHuntWorld.CreateNairobi());
+            _engine.Begin(SimulatedHuntWorld.CreateHome());
             _engine.Update(0.1f, Fix(Anchor));
             Assert.AreEqual(1, _engine.Session.CountInState(DiscoveryState.Hidden));
 

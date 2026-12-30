@@ -24,8 +24,8 @@ namespace OMK.Perception
     {
         const float VirtualAccuracyMeters = 12f;   // inside the claim gate
         const float StepLengthMeters = 0.72f;      // average walking pace
-        const float StepRefractory = 0.45f;        // seconds between steps
-        const float StepThreshold = 0.55f;         // dynamic accel m/s² per step
+        const float StepRefractory = 0.30f;        // seconds between steps
+        const float StepThreshold = 0.30f;         // dynamic accel m/s² per step
 
         IGpsService _gps;
         ICompassService _compass;
@@ -42,7 +42,7 @@ namespace OMK.Perception
         // provider anchors a virtual position at the sector anchor and
         // dead-reckons it with pedometer-lite steps + compass heading, so
         // practice deploys stay playable (deploy → approach → claim).
-        GeoCoordinate _virtualPos = SpatialAnchors.Nairobi;
+        GeoCoordinate _virtualPos = SpatialAnchors.Home;
         Vector3 _gravity = new Vector3(0f, -9.81f, 0f);
         bool _gravityPrimed;
         float _lastStepTime = -1f;
