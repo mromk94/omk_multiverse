@@ -210,11 +210,12 @@ namespace OMK.Hunt
                 }
             }
 
-            // A drop inside the discovery radius would be claimable the
-            // instant it lands — always place beyond it (radius + margin).
-            float minDrop = (_engine.Settings != null ? _engine.Settings.discoveryRadiusMeters : 15f) + 5f;
-            if (distanceMeters < minDrop)
-                distanceMeters = minDrop;
+            // Floor only: the tutorial relic intentionally lands inside
+            // the discovery radius (a room-length drop) so the creature
+            // appears immediately — but never a degenerate drop on the
+            // player's own feet.
+            if (distanceMeters < 2.0)
+                distanceMeters = 2.0;
 
             var obj = new HuntObject
             {

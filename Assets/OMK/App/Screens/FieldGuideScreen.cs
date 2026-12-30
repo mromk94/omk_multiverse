@@ -35,11 +35,11 @@ namespace OMK.App
 
         static readonly Relic[] Catalog =
         {
-            new Relic { Name = Terminology.T(StorylineRegistry.Current, "trainingSigil"), Tier = "CLASS I",   Points = 5,  Distance = 25f,
+            new Relic { Name = Terminology.T(StorylineRegistry.Current, "trainingSigil"), Tier = "CLASS I",   Points = 5,  Distance = 4f,
                 Lore = "A spark the Oracle left for new hunters." },
-            new Relic { Name = Terminology.T(StorylineRegistry.Current, "echoCache"),     Tier = "CLASS II",  Points = 10, Distance = 40f,
+            new Relic { Name = Terminology.T(StorylineRegistry.Current, "echoCache"),     Tier = "CLASS II",  Points = 10, Distance = 25f,
                 Lore = "It answers only footsteps that keep moving." },
-            new Relic { Name = Terminology.T(StorylineRegistry.Current, "wispHoard"),     Tier = "CLASS III", Points = 20, Distance = 80f,
+            new Relic { Name = Terminology.T(StorylineRegistry.Current, "wispHoard"),     Tier = "CLASS III", Points = 20, Distance = 60f,
                 Lore = "Larger than it looks. Claim it slowly." },
             new Relic { Name = Terminology.T(StorylineRegistry.Current, "signalDecoy"),   Tier = "CLASS II",  Points = 10, Distance = 150f,
                 Lore = "A far trace to stretch your legs." },
