@@ -236,7 +236,7 @@ namespace OMK.App
             _hudOpacity = PlayerProfile.HudOpacity;
             if (_ar3DEnabled)
             {
-                _world3d.Configure(_screenRoot.rect.size, _ar3DScale, _proj.FovV);
+                _world3d.Configure(_screenRoot.rect.size, _ar3DScale, _proj.FovH);
                 for (int i = 0; i < CharacterCatalog.All.Count; i++)
                     _charLib.Prefetch(CharacterCatalog.All[i]);
             }
@@ -742,6 +742,10 @@ namespace OMK.App
             _wasWorldActive = true;
 
             Vector2 size = _screenRoot.rect.size;
+            // Markers share the world camera's cone — EffectiveFovV is
+            // derived from FovH + aspect, so vertical coverage matches too.
+            WorldProjection.Settings proj = _proj;
+            if (_world3d != null) proj.FovV = _world3d.EffectiveFovV;
 
             // Distance-sorted candidates, nearest first (insertion sort —
             // the session roster is a handful of objects).
@@ -760,7 +764,7 @@ namespace OMK.App
                     continue;
                 WorldProjection.Result r = WorldProjection.Project(
                     snap.Position, v.Object.Position,
-                    snap.HeadingTrueDegrees, snap.CameraPitchDegrees, _proj, size);
+                    snap.HeadingTrueDegrees, snap.CameraPitchDegrees, proj, size);
                 if (!r.Valid)
                     continue;
                 if (target.HasValue && v.Object.Id == target.Value.Object.Id)

@@ -21,7 +21,7 @@ namespace OMK.Gyroscope
         public Quaternion Attitude =>
             _simulating ? SimulatedAttitude() : (Input.gyro.enabled ? Input.gyro.attitude : Quaternion.identity);
         public Vector3 RotationRate =>
-            _simulating ? new Vector3(0f, 0.15f, 0f) : (Input.gyro.enabled ? Input.gyro.rotationRate : Vector3.zero);
+            _simulating ? new Vector3(0f, 0.15f, 0f) : (Input.gyro.enabled ? Input.gyro.rotationRateUnbiased : Vector3.zero);
 
         public void Initialize(OMKServiceContext context)
         {

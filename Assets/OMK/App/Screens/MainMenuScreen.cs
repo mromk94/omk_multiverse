@@ -123,11 +123,6 @@ namespace OMK.App
                 new Vector2(0f, 0f), new Vector2(1f, 0f),
                 new Vector2(0f, 150f), new Vector2(0f, 182f),
                 OMKTheme.Caption, TextAlignmentOptions.Center, OMKTheme.AccentDim, FontStyles.Bold, 4f);
-
-            OMKTheme.TextAt(screen, "Footer", "LOCAL SIMULATION — NAIROBI ANCHOR",
-                new Vector2(0f, 0f), new Vector2(1f, 0f),
-                new Vector2(0f, 36f), new Vector2(0f, 72f),
-                OMKTheme.Caption, TextAlignmentOptions.Center, OMKTheme.TextDisabled, FontStyles.Normal, 3f);
         }
 
         public void OnShown() { _lastPoints = -1; _anim = 0f; Tick(0f); }

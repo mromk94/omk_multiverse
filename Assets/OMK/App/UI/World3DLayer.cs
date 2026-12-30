@@ -80,14 +80,29 @@ namespace OMK.App
             return _view;
         }
 
+        /// <summary>The vertical FOV the render camera ended up with —
+        /// derived from the marker projection's HORIZONTAL FOV and the
+        /// view aspect. Marker projection should adopt this so both
+        /// layers cover the identical cone (a creature at the screen rim
+        /// is exactly where its marker claims).</summary>
+        public float EffectiveFovV => _fovV;
+
         /// <summary>
         /// (Re)creates the render camera + RT for the given view size and
-        /// render scale. Called when the screen shows or the size changes.
+        /// render scale. <paramref name="fovH"/> is the marker
+        /// projection's horizontal FOV — the vertical camera FOV is
+        /// derived from the view aspect so both layers see the same cone.
+        /// Portrait views are far taller than wide: feeding the marker's
+        /// vertical FOV directly gave the world camera only ~35°
+        /// horizontal, and creatures sat offscreen while their markers
+        /// claimed they were in view.
         /// </summary>
-        public void Configure(Vector2 viewSize, float renderScale, float fovV)
+        public void Configure(Vector2 viewSize, float renderScale, float fovH)
         {
             _renderScale = Mathf.Clamp(renderScale, 0.25f, 1f);
-            _fovV = Mathf.Clamp(fovV, 30f, 120f);
+            float aspect = viewSize.x / Mathf.Max(1f, viewSize.y);
+            float hHalfRad = Mathf.Clamp(fovH, 20f, 140f) * 0.5f * Mathf.Deg2Rad;
+            _fovV = Mathf.Clamp(2f * Mathf.Atan(Mathf.Tan(hHalfRad) / aspect) * Mathf.Rad2Deg, 30f, 120f);
             int w = Mathf.Max(64, Mathf.RoundToInt(viewSize.x * _renderScale));
             int h = Mathf.Max(64, Mathf.RoundToInt(viewSize.y * _renderScale));
             EnsureCamera(w, h);
