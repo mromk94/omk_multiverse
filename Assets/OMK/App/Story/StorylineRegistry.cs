@@ -37,12 +37,34 @@ namespace OMK.App.Story
             Accent = new Color(0.72f, 0.45f, 0.20f), // bronze
             Motif = "Cast-bronze surfaces, Ifẹ̀ head geometry, forest understory, river light; refined metalwork — never mud-hut cliché.",
             AudioTheme = "bronze_bell_forest",
-            Missions = new[]
+            Quests = new[]
             {
-                new StoryMission { Id = "ife-m1", Name = "The Iron Trail",      Brief = "Follow the smith's cold embers to the first blessing-shard." },
-                new StoryMission { Id = "ife-m2", Name = "The River's Memory",  Brief = "Read the current where it bends — the river keeps what it carried." },
-                new StoryMission { Id = "ife-m3", Name = "The Diviner's Puzzle", Brief = "Sixteen patterns, one answer. Choose where the palm nuts fall." },
-                new StoryMission { Id = "ife-m4", Name = "The Lost Courtyard",  Brief = "The last blessing sits where kings once stood. Walk the court clockwise." },
+                new StorylineQuest { Id = "ife-q1", StorylineId = "ife", Title = "The Iron Trail",
+                    Description = "Follow the smith's cold embers to the first blessing-shard.", Type = QuestType.Discovery, Xp = 25,
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Reveal the nearest relic", Kind = ObjectiveKind.RevealTarget, TargetId = "treasure-acacia", Required = 1 },
+                    } },
+                new StorylineQuest { Id = "ife-q2", StorylineId = "ife", Title = "The River's Memory",
+                    Description = "Read the current where it bends — the river keeps what it carried.", Type = QuestType.Collection, Xp = 40, UnlockedBy = "ife-q1",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Claim the river relic", Kind = ObjectiveKind.CollectTarget, TargetId = "treasure-baobab", Required = 1 },
+                    } },
+                new StorylineQuest { Id = "ife-q3", StorylineId = "ife", Title = "The Diviner's Puzzle",
+                    Description = "Sixteen patterns, one answer. Choose where the palm nuts fall.", Type = QuestType.Puzzle, Xp = 60, UnlockedBy = "ife-q2",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Walk the diviner’s circuit", Kind = ObjectiveKind.TravelMeters, TargetId = null, Required = 300 },
+                        new QuestObjective { Id = "o2", Label = "Claim the diviner’s relic", Kind = ObjectiveKind.CollectTarget, TargetId = "treasure-savanna", Required = 1 },
+                    } },
+                new StorylineQuest { Id = "ife-q4", StorylineId = "ife", Title = "The Lost Courtyard",
+                    Description = "The last blessing sits where kings once stood. Walk the court clockwise.", Type = QuestType.Expedition, Xp = 100, UnlockedBy = "ife-q3",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Find the courtyard gate", Kind = ObjectiveKind.RevealTarget, TargetId = "treasure-keystone", Required = 1 },
+                        new QuestObjective { Id = "o2", Label = "Claim the courtyard relic", Kind = ObjectiveKind.CollectTarget, TargetId = "treasure-keystone", Required = 1 },
+                    } },
             },
             RelicNames = new[] { "Ire of the Smith", "Ire of the River", "Ire of the Diviner", "Ire of the Courtyard", "Ire of the First King", "Ire of the Forest", "Ire of the Ancestors' Road" },
             RelicDisplayNames = NairobiMap("Ire of the Smith", "Ire of the River", "Ire of the Diviner", "Ire of the Courtyard", "Ire of the First King"),
@@ -81,12 +103,33 @@ namespace OMK.App.Story
             Accent = new Color(0.85f, 0.65f, 0.15f), // gold
             Motif = "Web-radial navigation lines, kente-influenced geometry, warm gold on charcoal.",
             AudioTheme = "kora_web",
-            Missions = new[]
+            Quests = new[]
             {
-                new StoryMission { Id = "ananse-m1", Name = "The Spider's Riddle", Brief = "Answer sideways, not straight — the first thread tests your wit." },
-                new StoryMission { Id = "ananse-m2", Name = "The Seven Threads",   Brief = "Each strand hums a different story. Follow the one that lies." },
-                new StoryMission { Id = "ananse-m3", Name = "The Wisdom Heist",    Brief = "Stories were once kept in a jar. Prove you can hold one without breaking it." },
-                new StoryMission { Id = "ananse-m4", Name = "The Golden Legacy",   Brief = "The final thread is gold — and it asks why gold was ever wanted." },
+                new StorylineQuest { Id = "ananse-q1", StorylineId = "ananse", Title = "The Spider's Riddle",
+                    Description = "Answer sideways, not straight — the first thread tests your wit.", Type = QuestType.Discovery, Xp = 25,
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Reveal the first thread", Kind = ObjectiveKind.RevealTarget, TargetId = "treasure-acacia", Required = 1 },
+                    } },
+                new StorylineQuest { Id = "ananse-q2", StorylineId = "ananse", Title = "The Seven Threads",
+                    Description = "Each strand hums a different story. Follow the one that lies.", Type = QuestType.Collection, Xp = 40, UnlockedBy = "ananse-q1",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Claim any two threads", Kind = ObjectiveKind.CollectAny, TargetId = null, Required = 2 },
+                    } },
+                new StorylineQuest { Id = "ananse-q3", StorylineId = "ananse", Title = "The Wisdom Heist",
+                    Description = "Stories were once kept in a jar. Prove you can hold one without breaking it.", Type = QuestType.Expedition, Xp = 60, UnlockedBy = "ananse-q2",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Follow the thread 400 m", Kind = ObjectiveKind.TravelMeters, TargetId = null, Required = 400 },
+                        new QuestObjective { Id = "o2", Label = "Claim the hidden thread", Kind = ObjectiveKind.CollectTarget, TargetId = "treasure-uhuru", Required = 1 },
+                    } },
+                new StorylineQuest { Id = "ananse-q4", StorylineId = "ananse", Title = "The Golden Legacy",
+                    Description = "The final thread is gold — and it asks why gold was ever wanted.", Type = QuestType.Collection, Xp = 100, UnlockedBy = "ananse-q3",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Claim the golden thread", Kind = ObjectiveKind.CollectTarget, TargetId = "treasure-keystone", Required = 1 },
+                    } },
             },
             RelicNames = new[] { "First Thread", "River Thread", "Hill Thread", "Market Thread", "Moon Thread", "Jest Thread", "Golden Thread" },
             RelicDisplayNames = NairobiMap("First Thread", "River Thread", "Hill Thread", "Market Thread", "Moon Thread"),
@@ -138,12 +181,33 @@ namespace OMK.App.Story
             Accent = new Color(0.90f, 0.70f, 0.25f), // solar gold
             Motif = "Stone mass and shadow, desert gradient, star-chart navigation, solar disc geometry.",
             AudioTheme = "desert_wind_string",
-            Missions = new[]
+            Quests = new[]
             {
-                new StoryMission { Id = "kemet-m1", Name = "The Eye of the Falcon",   Brief = "Watch the dunes from height — the first ember hides in plain sight." },
-                new StoryMission { Id = "kemet-m2", Name = "The Lost Solar Chamber", Brief = "Align the light where two shadows meet at noon." },
-                new StoryMission { Id = "kemet-m3", Name = "The Weight of Truth",    Brief = "A feather and a heart. Walk as if weighed." },
-                new StoryMission { Id = "kemet-m4", Name = "The River of Eternity",  Brief = "Follow the green vein of the river until it forgets the sea." },
+                new StorylineQuest { Id = "kemet-q1", StorylineId = "kemet", Title = "The Eye of the Falcon",
+                    Description = "Watch the dunes from height — the first ember hides in plain sight.", Type = QuestType.Discovery, Xp = 25,
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Reveal the first ember", Kind = ObjectiveKind.RevealTarget, TargetId = "treasure-acacia", Required = 1 },
+                    } },
+                new StorylineQuest { Id = "kemet-q2", StorylineId = "kemet", Title = "The Lost Solar Chamber",
+                    Description = "Align the light where two shadows meet at noon.", Type = QuestType.Collection, Xp = 40, UnlockedBy = "kemet-q1",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Claim the chamber ember", Kind = ObjectiveKind.CollectTarget, TargetId = "treasure-savanna", Required = 1 },
+                    } },
+                new StorylineQuest { Id = "kemet-q3", StorylineId = "kemet", Title = "The Weight of Truth",
+                    Description = "A feather and a heart. Walk as if weighed.", Type = QuestType.Expedition, Xp = 60, UnlockedBy = "kemet-q2",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Walk the weighing path", Kind = ObjectiveKind.TravelMeters, TargetId = null, Required = 450 },
+                        new QuestObjective { Id = "o2", Label = "Claim the true ember", Kind = ObjectiveKind.CollectTarget, TargetId = "treasure-uhuru", Required = 1 },
+                    } },
+                new StorylineQuest { Id = "kemet-q4", StorylineId = "kemet", Title = "The River of Eternity",
+                    Description = "Follow the green vein of the river until it forgets the sea.", Type = QuestType.Collection, Xp = 100, UnlockedBy = "kemet-q3",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Claim the eternal ember", Kind = ObjectiveKind.CollectTarget, TargetId = "treasure-keystone", Required = 1 },
+                    } },
             },
             RelicNames = new[] { "Ember of the East", "Ember of the Field", "Ember of the Two Lands", "Ember of the Horizon", "Ember of the River", "Ember of the Night Watch", "Ember of Noon" },
             RelicDisplayNames = NairobiMap("Ember of the East", "Ember of the Field", "Ember of the Two Lands", "Ember of the Horizon", "Ember of the River"),
@@ -182,12 +246,32 @@ namespace OMK.App.Story
             Accent = new Color(0.60f, 0.40f, 0.85f), // amethyst
             Motif = "Amazigh geometric zigzag/diamond motifs, indigo-and-earth palette, pass silhouette, star-desert sky.",
             AudioTheme = "atlas_flute_drum",
-            Missions = new[]
+            Quests = new[]
             {
-                new StoryMission { Id = "atlas-m1", Name = "The Tifinagh Cipher",       Brief = "Three letters, one sign. Read the rock where the trail splits." },
-                new StoryMission { Id = "atlas-m2", Name = "The Atlas Passage",         Brief = "The pass only opens for those who climb without looking back." },
-                new StoryMission { Id = "atlas-m3", Name = "The Desert Lantern",        Brief = "A light that was never lit still marks the way at dusk." },
-                new StoryMission { Id = "atlas-m4", Name = "The Seven Caravan Trails",  Brief = "Walk where seven routes braided once — the last key waits there." },
+                new StorylineQuest { Id = "atlas-q1", StorylineId = "atlas", Title = "The Tifinagh Cipher",
+                    Description = "Three letters, one sign. Read the rock where the trail splits.", Type = QuestType.Discovery, Xp = 25,
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Reveal the first key", Kind = ObjectiveKind.RevealTarget, TargetId = "treasure-acacia", Required = 1 },
+                    } },
+                new StorylineQuest { Id = "atlas-q2", StorylineId = "atlas", Title = "The Atlas Passage",
+                    Description = "The pass only opens for those who climb without looking back.", Type = QuestType.Distance, Xp = 40, UnlockedBy = "atlas-q1",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Walk the passage 500 m", Kind = ObjectiveKind.TravelMeters, TargetId = null, Required = 500 },
+                    } },
+                new StorylineQuest { Id = "atlas-q3", StorylineId = "atlas", Title = "The Desert Lantern",
+                    Description = "A light that was never lit still marks the way at dusk.", Type = QuestType.Collection, Xp = 60, UnlockedBy = "atlas-q2",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Claim the lantern key", Kind = ObjectiveKind.CollectTarget, TargetId = "treasure-uhuru", Required = 1 },
+                    } },
+                new StorylineQuest { Id = "atlas-q4", StorylineId = "atlas", Title = "The Seven Caravan Trails",
+                    Description = "Walk where seven routes braided once — the last key waits there.", Type = QuestType.Expedition, Xp = 100, UnlockedBy = "atlas-q3",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Claim three caravan keys", Kind = ObjectiveKind.CollectAny, TargetId = null, Required = 3 },
+                    } },
             },
             RelicNames = new[] { "Key of the First Pass", "Key of the Wells", "Key of the Salt Road", "Key of the Red Rock", "Key of the Night Camp", "Key of the North Wind", "Key of the Story Chamber" },
             RelicDisplayNames = NairobiMap("Key of the First Pass", "Key of the Wells", "Key of the Salt Road", "Key of the Red Rock", "Key of the Night Camp"),
@@ -226,12 +310,33 @@ namespace OMK.App.Story
             Accent = new Color(0.30f, 0.65f, 0.85f), // highland blue
             Motif = "Aksumite stela geometry, parchment-and-ink manuscript texture, highland sky, seven-star chart.",
             AudioTheme = "masinqo_highland",
-            Missions = new[]
+            Quests = new[]
             {
-                new StoryMission { Id = "makeda-m1", Name = "The Queen's Missing Seal", Brief = "A ring-mark in the dust — begin where the road meets stone." },
-                new StoryMission { Id = "makeda-m2", Name = "The Aksumite Star Map",    Brief = "Seven points on stone mirror seven lights in the grass." },
-                new StoryMission { Id = "makeda-m3", Name = "The Ge'ez Manuscript",     Brief = "A page was copied so carefully it forgot it was a map." },
-                new StoryMission { Id = "makeda-m4", Name = "The Highland Passage",     Brief = "Above the clouds the road narrows to a single star." },
+                new StorylineQuest { Id = "makeda-q1", StorylineId = "makeda", Title = "The Queen's Missing Seal",
+                    Description = "A ring-mark in the dust — begin where the road meets stone.", Type = QuestType.Discovery, Xp = 25,
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Reveal the seal star", Kind = ObjectiveKind.RevealTarget, TargetId = "treasure-acacia", Required = 1 },
+                    } },
+                new StorylineQuest { Id = "makeda-q2", StorylineId = "makeda", Title = "The Aksumite Star Map",
+                    Description = "Seven points on stone mirror seven lights in the grass.", Type = QuestType.Collection, Xp = 40, UnlockedBy = "makeda-q1",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Claim the mapped star", Kind = ObjectiveKind.CollectTarget, TargetId = "treasure-savanna", Required = 1 },
+                    } },
+                new StorylineQuest { Id = "makeda-q3", StorylineId = "makeda", Title = "The Ge'ez Manuscript",
+                    Description = "A page was copied so carefully it forgot it was a map.", Type = QuestType.Expedition, Xp = 60, UnlockedBy = "makeda-q2",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Follow the ink road 400 m", Kind = ObjectiveKind.TravelMeters, TargetId = null, Required = 400 },
+                        new QuestObjective { Id = "o2", Label = "Claim the manuscript star", Kind = ObjectiveKind.CollectTarget, TargetId = "treasure-uhuru", Required = 1 },
+                    } },
+                new StorylineQuest { Id = "makeda-q4", StorylineId = "makeda", Title = "The Highland Passage",
+                    Description = "Above the clouds the road narrows to a single star.", Type = QuestType.Collection, Xp = 100, UnlockedBy = "makeda-q3",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Claim the crown star", Kind = ObjectiveKind.CollectTarget, TargetId = "treasure-keystone", Required = 1 },
+                    } },
             },
             RelicNames = new[] { "First Star of the Road", "Star of the Wells", "Star of the Gate", "Star of the Ink Road", "Star of the Highland", "Star of the Return", "Crown Star" },
             RelicDisplayNames = NairobiMap("First Star of the Road", "Star of the Wells", "Star of the Gate", "Star of the Ink Road", "Star of the Highland"),
@@ -270,12 +375,33 @@ namespace OMK.App.Story
             Accent = new Color(0.35f, 0.70f, 0.40f), // highland green
             Motif = "Highland forest, nine-path braid motif, fig-leaf geometry, wildlife silhouettes, mist levels.",
             AudioTheme = "highland_bird_drum",
-            Missions = new[]
+            Quests = new[]
             {
-                new StoryMission { Id = "kirinyaga-m1", Name = "The First Path",        Brief = "Gikuyu's first footprint — the trail still faces the mountain." },
-                new StoryMission { Id = "kirinyaga-m2", Name = "The Mugumo Tree",       Brief = "Under the oldest fig the clans left their marks — count them." },
-                new StoryMission { Id = "kirinyaga-m3", Name = "The Nine Clans",        Brief = "Nine marks, nine paths. Miss one and the trail forgets you." },
-                new StoryMission { Id = "kirinyaga-m4", Name = "The Summit of Kirinyaga", Brief = "Where the paths finally meet — the mountain holds the last marker." },
+                new StorylineQuest { Id = "kirinyaga-q1", StorylineId = "kirinyaga", Title = "The First Path",
+                    Description = "Gikuyu's first footprint — the trail still faces the mountain.", Type = QuestType.Discovery, Xp = 25,
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Reveal the first pathstone", Kind = ObjectiveKind.RevealTarget, TargetId = "treasure-acacia", Required = 1 },
+                    } },
+                new StorylineQuest { Id = "kirinyaga-q2", StorylineId = "kirinyaga", Title = "The Mugumo Tree",
+                    Description = "Under the oldest fig the clans left their marks — count them.", Type = QuestType.Collection, Xp = 40, UnlockedBy = "kirinyaga-q1",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Claim the root-sign", Kind = ObjectiveKind.CollectTarget, TargetId = "treasure-baobab", Required = 1 },
+                    } },
+                new StorylineQuest { Id = "kirinyaga-q3", StorylineId = "kirinyaga", Title = "The Nine Clans",
+                    Description = "Nine marks, nine paths. Miss one and the trail forgets you.", Type = QuestType.Expedition, Xp = 60, UnlockedBy = "kirinyaga-q2",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Walk the clan paths 500 m", Kind = ObjectiveKind.TravelMeters, TargetId = null, Required = 500 },
+                        new QuestObjective { Id = "o2", Label = "Claim two clan relics", Kind = ObjectiveKind.CollectAny, TargetId = null, Required = 2 },
+                    } },
+                new StorylineQuest { Id = "kirinyaga-q4", StorylineId = "kirinyaga", Title = "The Summit of Kirinyaga",
+                    Description = "Where the paths finally meet — the mountain holds the last marker.", Type = QuestType.Collection, Xp = 100, UnlockedBy = "kirinyaga-q3",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Claim the summit stone", Kind = ObjectiveKind.CollectTarget, TargetId = "treasure-keystone", Required = 1 },
+                    } },
             },
             RelicNames = new[] { "Pathstone of the First Walk", "Mugumo Root-Sign", "Clan Ember", "Highland Water-Stone", "Forest Drum-Shell", "Nine-Paths Marker", "Summit Stone" },
             CharacterNames = new[] { "Colobus Kit", "Firefinch", "Mist Dik-dik" },
@@ -323,12 +449,33 @@ namespace OMK.App.Story
             Accent = new Color(0.85f, 0.45f, 0.30f), // savanna rust
             Motif = "Savanna and rock-shelter palettes, footprint-trail motif, dry-grass gold, sandstone forms.",
             AudioTheme = "savanna_clicks_marimba",
-            Missions = new[]
+            Quests = new[]
             {
-                new StoryMission { Id = "trick-m1", Name = "The Mongoose's Challenge",   Brief = "Something small out-thought the lions. Find what it left." },
-                new StoryMission { Id = "trick-m2", Name = "The Hidden Footprints",      Brief = "Tracks that end mid-rock — the trick only shows once." },
-                new StoryMission { Id = "trick-m3", Name = "The River Crossing",         Brief = "Cross where the water lies about its depth." },
-                new StoryMission { Id = "trick-m4", Name = "The Trickster's Last Riddle", Brief = "He keeps one riddle for the hunter who followed everything." },
+                new StorylineQuest { Id = "trickster-q1", StorylineId = "trickster", Title = "The Mongoose's Challenge",
+                    Description = "Something small out-thought the lions. Find what it left.", Type = QuestType.Discovery, Xp = 25,
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Reveal the first footprint", Kind = ObjectiveKind.RevealTarget, TargetId = "treasure-acacia", Required = 1 },
+                    } },
+                new StorylineQuest { Id = "trickster-q2", StorylineId = "trickster", Title = "The Hidden Footprints",
+                    Description = "Tracks that end mid-rock — the trick only shows once.", Type = QuestType.Distance, Xp = 40, UnlockedBy = "trickster-q1",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Follow the prints 600 m", Kind = ObjectiveKind.TravelMeters, TargetId = null, Required = 600 },
+                    } },
+                new StorylineQuest { Id = "trickster-q3", StorylineId = "trickster", Title = "The River Crossing",
+                    Description = "Cross where the water lies about its depth.", Type = QuestType.Collection, Xp = 60, UnlockedBy = "trickster-q2",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Claim the river mark", Kind = ObjectiveKind.CollectTarget, TargetId = "treasure-savanna", Required = 1 },
+                    } },
+                new StorylineQuest { Id = "trickster-q4", StorylineId = "trickster", Title = "The Trickster's Last Riddle",
+                    Description = "He keeps one riddle for the hunter who followed everything.", Type = QuestType.Expedition, Xp = 100, UnlockedBy = "trickster-q3",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Reach the last mark", Kind = ObjectiveKind.RevealTarget, TargetId = "treasure-keystone", Required = 1 },
+                        new QuestObjective { Id = "o2", Label = "Claim the last mark", Kind = ObjectiveKind.CollectTarget, TargetId = "treasure-keystone", Required = 1 },
+                    } },
             },
             RelicNames = new[] { "First Footprint", "Rock-Shelter Sign", "River-Stone Jest", "Dust-Trail Mark", "Mongoose's Prize", "Hidden Path Mark" },
             RelicDisplayNames = NairobiMap("First Footprint", "Rock-Shelter Sign", "River-Stone Jest", "Dust-Trail Mark", "Mongoose's Prize"),
@@ -367,12 +514,33 @@ namespace OMK.App.Story
             Accent = new Color(0.55f, 0.55f, 0.60f), // granite
             Motif = "Coursed-stone geometry, chevron wall motif, granite boulder stacks, dry-gold grass, soapstone bird silhouette.",
             AudioTheme = "mbira_stone",
-            Missions = new[]
+            Quests = new[]
             {
-                new StoryMission { Id = "zim-m1", Name = "The Zimbabwe Bird",       Brief = "The stone bird watches the east — begin under its gaze." },
-                new StoryMission { Id = "zim-m2", Name = "The Silent Walls",        Brief = "Passage the corridors without waking the dust." },
-                new StoryMission { Id = "zim-m3", Name = "The River Guardian",      Brief = "The river crossing is guarded by an old river-folk tale — listen, don't claim." },
-                new StoryMission { Id = "zim-m4", Name = "The Lost Stone Passage",  Brief = "A gap in the wall where a stone was carried away — close it." },
+                new StorylineQuest { Id = "zimbabwe-q1", StorylineId = "zimbabwe", Title = "The Zimbabwe Bird",
+                    Description = "The stone bird watches the east — begin under its gaze.", Type = QuestType.Discovery, Xp = 25,
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Reveal the bird-gate stone", Kind = ObjectiveKind.RevealTarget, TargetId = "treasure-acacia", Required = 1 },
+                    } },
+                new StorylineQuest { Id = "zimbabwe-q2", StorylineId = "zimbabwe", Title = "The Silent Walls",
+                    Description = "Passage the corridors without waking the dust.", Type = QuestType.Distance, Xp = 40, UnlockedBy = "zimbabwe-q1",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Walk the walls 450 m", Kind = ObjectiveKind.TravelMeters, TargetId = null, Required = 450 },
+                    } },
+                new StorylineQuest { Id = "zimbabwe-q3", StorylineId = "zimbabwe", Title = "The River Guardian",
+                    Description = "The river crossing is guarded by an old river-folk tale — listen, don't claim.", Type = QuestType.Collection, Xp = 60, UnlockedBy = "zimbabwe-q2",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Claim the river-bend stone", Kind = ObjectiveKind.CollectTarget, TargetId = "treasure-uhuru", Required = 1 },
+                    } },
+                new StorylineQuest { Id = "zimbabwe-q4", StorylineId = "zimbabwe", Title = "The Lost Stone Passage",
+                    Description = "A gap in the wall where a stone was carried away — close it.", Type = QuestType.Expedition, Xp = 100, UnlockedBy = "zimbabwe-q3",
+                    Objectives = new[]
+                    {
+                        new QuestObjective { Id = "o1", Label = "Reach the passage stone", Kind = ObjectiveKind.RevealTarget, TargetId = "treasure-keystone", Required = 1 },
+                        new QuestObjective { Id = "o2", Label = "Claim the passage stone", Kind = ObjectiveKind.CollectTarget, TargetId = "treasure-keystone", Required = 1 },
+                    } },
             },
             RelicNames = new[] { "Chevron Stone", "Courtyard Marker", "Wall-Fit Stone", "Bird-Gate Stone", "Hill-Complex Stone", "River-Bend Stone", "Great Enclosure Stone" },
             RelicDisplayNames = NairobiMap("Chevron Stone", "Courtyard Marker", "Wall-Fit Stone", "Bird-Gate Stone", "Hill-Complex Stone"),

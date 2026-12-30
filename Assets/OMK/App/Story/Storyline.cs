@@ -3,14 +3,6 @@ using UnityEngine;
 
 namespace OMK.App.Story
 {
-    /// <summary>One mission inside a storyline — original game fiction.</summary>
-    public struct StoryMission
-    {
-        public string Id;
-        public string Name;
-        public string Brief;
-    }
-
     /// <summary>Oracle dialogue set for a storyline (short, natural lines).</summary>
     public struct OracleLines
     {
@@ -44,7 +36,7 @@ namespace OMK.App.Story
         public Color Accent;              // sparing theme accent
         public string Motif;              // visual design notes
         public string AudioTheme;         // future audio mood id
-        public StoryMission[] Missions;   // 4 per storyline
+        public StorylineQuest[] Quests;   // 4 per storyline — trackable progression
         public string[] RelicNames;       // the storyline's relic collection
         public string[] CharacterNames;   // collectible creature roster
         public OracleLines Oracle;

@@ -35,6 +35,8 @@ namespace OMK.App
             public string Chip;          // right-side status text ("" = hidden)
             public Color ChipBg;         // chip background color
             public bool Dim;             // de-emphasize (e.g. collected items)
+            public Sprite Art;           // optional right-edge motif band
+            public Color BarTint;        // optional left-bar accent override (a=0 → theme accent)
         }
 
         sealed class Item
@@ -49,6 +51,7 @@ namespace OMK.App
             public TMP_Text Sub;
             public TMP_Text Chip;
             public Image ChipImg;
+            public Image Art;
         }
 
         Item[] _items;
@@ -132,7 +135,17 @@ namespace OMK.App
                 it.Frame.type = Image.Type.Sliced;
 
                 // Left accent bar.
-                it.Bar = OMKTheme.HBar(it.Root, "Bar", -(CardW * 0.5f) + 4f, 0f, 6f, CardH - 40f, OMKTheme.Accent);
+                it.Bar = OMKTheme.HBar(it.Root, "Bar", -(CardW * 0.5f) + 4f, 0f, 6f, CardH - 40f,
+                    entries[i].BarTint.a > 0f ? entries[i].BarTint : OMKTheme.Accent);
+
+                // Optional right-edge motif band — draws under the text.
+                if (entries[i].Art != null)
+                {
+                    it.Art = OMKTheme.SpriteImage(it.Root, "Art", entries[i].Art,
+                        new Vector2(1f, 0f), new Vector2(1f, 1f),
+                        new Vector2(-108f, 6f), new Vector2(-6f, -6f), Color.white, raycast: false);
+                    it.Art.color = new Color(1f, 1f, 1f, 0.5f);
+                }
 
                 it.Label = OMKTheme.TextAt(it.Root, "Label", entries[i].Label,
                     new Vector2(0f, 1f), new Vector2(1f, 1f),
@@ -221,7 +234,8 @@ namespace OMK.App
                 _items[i].Frame.color = focused
                     ? OMKTheme.Accent
                     : OMKTheme.Stroke;
-                _items[i].Bar.color = focused ? OMKTheme.Accent : OMKTheme.AccentDim;
+                Color barBase = _entries[i].BarTint.a > 0f ? _entries[i].BarTint : OMKTheme.Accent;
+                _items[i].Bar.color = focused ? barBase : barBase * 0.6f;
                 _items[i].Chevron.color = focused ? OMKTheme.Accent : OMKTheme.TextDisabled;
                 _items[i].Label.color = OMKTheme.TextPrimary * dim;
                 _items[i].Sub.color = OMKTheme.TextSecondary * dim;

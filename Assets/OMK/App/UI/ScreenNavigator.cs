@@ -46,6 +46,9 @@ namespace OMK.App
         /// </summary>
         public string TrackedObjectId;
 
+        /// <summary>Storyline picked on the Legacy screen — read by the detail screen.</summary>
+        public string SelectedStorylineId;
+
         /// <summary>Fired when the current base screen changes (screenId).</summary>
         public event Action<string> ScreenChanged;
 

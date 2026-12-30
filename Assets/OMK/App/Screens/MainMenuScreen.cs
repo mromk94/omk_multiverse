@@ -333,6 +333,7 @@ namespace OMK.App
             var entries = new[]
             {
                 new MenuCarousel.Entry { Label = "ENTER HUNT",       Sub = "LIVE CAMERA — CLAIM THE TRACE",   Target = CameraHuntScreen.ScreenId },
+                new MenuCarousel.Entry { Label = "CHOOSE YOUR LEGACY", Sub = "EIGHT WORLDS — PICK YOUR STORY",  Target = LegacyScreen.ScreenId },
                 new MenuCarousel.Entry { Label = "WORLD DISCOVERY",  Sub = "EVERY TRACE IN YOUR SECTOR",      Target = WorldDiscoveryScreen.ScreenId },
                 new MenuCarousel.Entry { Label = "SPIRIT RADAR",       Sub = "ORBIT VIEW — BLIPS LIVE",          Target = HuntRadarScreen.ScreenId },
                 new MenuCarousel.Entry { Label = "SQUAD HUNT",       Sub = "PARTY CHANNEL — GROUP RELAY",      Target = PartyScreen.ScreenId },

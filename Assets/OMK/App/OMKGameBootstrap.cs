@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using OMK.App.Story;
 using OMK.Camera;
 using OMK.Compass;
 using OMK.Core;
@@ -66,6 +67,7 @@ namespace OMK.App
                 _runtime.Services.TryGet(out IHuntService hunt);
                 _runtime.Services.TryGet(out ISpatialProvider spatial);
                 _runtime.Services.TryGet(out ICameraService cam);
+                _runtime.Services.TryGet(out IQuestService quests);
 
                 OMKSound.Initialize();
                 OMKSound.StartAmbient();
@@ -84,6 +86,8 @@ namespace OMK.App
                 _navigator.Register(new PartyScreen(ui, _navigator, hunt, spatial));
                 _navigator.Register(new FieldGuideScreen(ui, _navigator, hunt, spatial));
                 _navigator.Register(new SettingsScreen(ui, _navigator));
+                _navigator.Register(new LegacyScreen(ui, _navigator, quests));
+                _navigator.Register(new LegacyDetailScreen(ui, _navigator, quests));
                 PlayerProfile.ApplyBrightness();
                 _reveal = new TreasureDiscoveryScreen(ui, _navigator);
                 _navigator.Register(_reveal);
@@ -237,6 +241,7 @@ namespace OMK.App
             runtime.RegisterService<IUIService>(new UIService());
             runtime.RegisterService<ISpatialProvider>(new CameraGpsProvider());
             runtime.RegisterService<IHuntService>(new HuntService());
+            runtime.RegisterService<IQuestService>(new QuestService());
             return runtime;
         }
     }
