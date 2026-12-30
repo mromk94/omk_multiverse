@@ -1,0 +1,16 @@
+{
+    "name": "OMK.Rendering",
+    "rootNamespace": "OMK.Rendering",
+    "references": [
+        "OMK.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

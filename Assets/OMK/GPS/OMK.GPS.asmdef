@@ -1,0 +1,17 @@
+{
+    "name": "OMK.GPS",
+    "rootNamespace": "OMK.GPS",
+    "references": [
+        "OMK.Core",
+        "OMK.Spatial"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

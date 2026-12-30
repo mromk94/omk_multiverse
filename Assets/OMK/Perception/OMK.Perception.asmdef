@@ -1,0 +1,21 @@
+{
+    "name": "OMK.Perception",
+    "rootNamespace": "OMK.Perception",
+    "references": [
+        "OMK.Core",
+        "OMK.Spatial",
+        "OMK.GPS",
+        "OMK.Compass",
+        "OMK.Gyroscope",
+        "OMK.Camera"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

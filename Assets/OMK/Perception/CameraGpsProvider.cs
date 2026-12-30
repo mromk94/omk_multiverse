@@ -1,0 +1,209 @@
+using System;
+using OMK.Camera;
+using OMK.Compass;
+using OMK.Core;
+using OMK.GPS;
+using OMK.Gyroscope;
+using OMK.Spatial;
+using UnityEngine;
+
+namespace OMK.Perception
+{
+    /// <summary>
+    /// The Alpha 0.1 spatial provider: fuses GPS position, smoothed compass
+    /// heading, gyroscope attitude and device-camera state into a unified
+    /// <see cref="SpatialSnapshot"/>. No ARCore dependency — this is the
+    /// fallback provider for devices without AR frameworks; a future AR
+    /// provider can replace it behind the same interface.
+    ///
+    /// Snapshots refresh at OMKConfiguration.spatialSnapshotHz so raw
+    /// sensors are never polled faster than needed. Every sensor is
+    /// optional: missing services degrade fields instead of failing.
+    /// </summary>
+    public sealed class CameraGpsProvider : ISpatialProvider
+    {
+        const float VirtualAccuracyMeters = 12f;   // inside the claim gate
+        const float StepLengthMeters = 0.72f;      // average walking pace
+        const float StepRefractory = 0.45f;        // seconds between steps
+        const float StepThreshold = 0.55f;         // dynamic accel m/s² per step
+
+        IGpsService _gps;
+        ICompassService _compass;
+        IGyroscopeService _gyro;
+        ICameraService _camera;
+        OMKConfiguration _config;
+        float _interval;
+        float _accum;
+        float _smoothedHeading;
+        bool _hasHeading;
+        SpatialSnapshot _snapshot;
+
+        // Indoor training mode: when the device has no real fix the
+        // provider anchors a virtual position at the sector anchor and
+        // dead-reckons it with pedometer-lite steps + compass heading, so
+        // practice deploys stay playable (deploy → approach → claim).
+        GeoCoordinate _virtualPos = SpatialAnchors.Nairobi;
+        Vector3 _gravity = new Vector3(0f, -9.81f, 0f);
+        bool _gravityPrimed;
+        float _lastStepTime = -1f;
+        float _pitch;
+
+        public string ServiceName => "SpatialProvider";
+        public int InitPriority => 80;
+
+        public SpatialSnapshot Snapshot => _snapshot;
+        public event Action<SpatialSnapshot> SnapshotUpdated;
+
+        public void Initialize(OMKServiceContext context)
+        {
+            _config = context.Config;
+            _interval = 1f / Mathf.Max(1f, _config.spatialSnapshotHz);
+
+            context.Services.TryGet(out _gps);
+            context.Services.TryGet(out _compass);
+            context.Services.TryGet(out _gyro);
+            context.Services.TryGet(out _camera);
+
+            if (_gps == null)
+                OMKLog.Warning(ServiceName, "IGpsService missing — snapshots carry no position");
+            if (_compass == null)
+                OMKLog.Warning(ServiceName, "ICompassService missing — heading stays invalid");
+            if (_gyro == null)
+                OMKLog.Info(ServiceName, "IGyroscopeService missing — attitude stays identity");
+
+            BuildSnapshot();
+            OMKLog.Info(ServiceName, "Fused snapshots at " + _config.spatialSnapshotHz + " Hz");
+        }
+
+        public void Tick(float deltaTime)
+        {
+            UpdateDeadReckoning(deltaTime);
+
+            _accum += deltaTime;
+            if (_accum < _interval)
+                return;
+            float step = _accum;
+            _accum = 0f;
+
+            UpdateHeading(step);
+            UpdatePitch(step);
+            BuildSnapshot();
+            SnapshotUpdated?.Invoke(_snapshot);
+        }
+
+        public void Shutdown() { }
+
+        void UpdateHeading(float dt)
+        {
+            if (_compass == null || !_compass.IsAvailable)
+            {
+                _hasHeading = false;
+                return;
+            }
+
+            float raw = _compass.TrueHeading;
+            if (float.IsNaN(raw) || raw < 0f)
+            {
+                _hasHeading = false;
+                return;
+            }
+
+            if (!_hasHeading)
+            {
+                _smoothedHeading = raw;
+                _hasHeading = true;
+                return;
+            }
+
+            // Exponential low-pass on the circle; LerpAngle handles the
+            // 0/360 wrap. headingSmoothingSeconds is the time constant.
+            float tau = Mathf.Max(0.05f, _config.headingSmoothingSeconds);
+            _smoothedHeading = Mathf.LerpAngle(_smoothedHeading, raw, 1f - Mathf.Exp(-dt / tau));
+            if (_smoothedHeading < 0f)
+                _smoothedHeading += 360f;
+        }
+
+        /// <summary>
+        /// Pedometer-lite: dynamic acceleration spikes above threshold count
+        /// as steps; each step advances the virtual training position along
+        /// the smoothed heading. Runs every tick — only matters while the
+        /// virtual fix is active (real GPS always wins when present).
+        /// </summary>
+        void UpdateDeadReckoning(float dt)
+        {
+            Vector3 accel = Input.acceleration;
+            if (!_gravityPrimed)
+            {
+                _gravity = accel;
+                _gravityPrimed = true;
+                return;
+            }
+
+            // Split gravity (slow) from motion (fast).
+            _gravity = Vector3.Lerp(_gravity, accel, 1f - Mathf.Exp(-dt * 1.2f));
+            float dyn = (accel - _gravity).magnitude;
+
+            if (dyn > StepThreshold && Time.time - _lastStepTime > StepRefractory)
+            {
+                _lastStepTime = Time.time;
+                double bearing = _hasHeading ? _smoothedHeading : 0.0;
+                _virtualPos = GeoMath.DestinationPoint(_virtualPos, bearing, StepLengthMeters);
+            }
+        }
+
+        /// <summary>
+        /// Camera elevation above the horizon (portrait phone ≈ rear-camera
+        /// pitch), used by world-locked marker projection. Two sources:
+        ///   gyro  — attitude * Vector3.back; responds instantly, but its
+        ///           axis convention isn't guaranteed across devices.
+        ///   accel — the low-passed gravity vector already kept for step
+        ///           detection; g.z ≈ how much the phone is tilted. The
+        ///           ground truth when the gyro reading disagrees.
+        /// Gyro wins only when it roughly agrees with gravity (±45°).
+        /// </summary>
+        void UpdatePitch(float dt)
+        {
+            float raw = 0f;
+            float mag = _gravity.magnitude;
+            if (mag > 0.01f)
+                raw = Mathf.Asin(Mathf.Clamp(_gravity.z / mag, -1f, 1f)) * Mathf.Rad2Deg;
+
+            bool gyroUp = _gyro != null && _gyro.IsAvailable;
+            if (gyroUp)
+            {
+                Vector3 fwd = _gyro.Attitude * Vector3.back;
+                float gyroPitch = Mathf.Asin(Mathf.Clamp(fwd.y, -1f, 1f)) * Mathf.Rad2Deg;
+                if (Mathf.Abs(gyroPitch - raw) <= 45f)
+                    raw = gyroPitch;
+            }
+
+            _pitch = Mathf.Lerp(_pitch, raw, 1f - Mathf.Exp(-dt / 0.22f));
+        }
+
+        void BuildSnapshot()
+        {
+            bool fix = _gps != null
+                && _gps.Status == GpsStatus.Running
+                && _gps.Current.IsValid
+                && _gps.SecondsSinceLastFix <= _config.gpsStaleFixSeconds;
+
+            bool compassUp = _compass != null && _compass.IsAvailable;
+            bool gyroUp = _gyro != null && _gyro.IsAvailable;
+
+            _snapshot = new SpatialSnapshot(
+                timestamp: Time.time,
+                position: fix ? _gps.Current : _virtualPos,
+                hasPositionFix: true,
+                horizontalAccuracyMeters: fix ? _gps.AccuracyMeters : VirtualAccuracyMeters,
+                secondsSinceFix: fix ? _gps.SecondsSinceLastFix : 0f,
+                headingTrueDegrees: _hasHeading && compassUp ? _smoothedHeading : 0f,
+                headingValid: _hasHeading && compassUp,
+                deviceAttitude: gyroUp ? _gyro.Attitude : Quaternion.identity,
+                rotationRate: gyroUp ? _gyro.RotationRate : Vector3.zero,
+                gyroscopeActive: gyroUp,
+                cameraFeedActive: _camera != null && _camera.IsFeedRunning,
+                isVirtualFix: !fix,
+                cameraPitchDegrees: _pitch);
+        }
+    }
+}

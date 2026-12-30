@@ -1,0 +1,16 @@
+{
+    "name": "OMK.Performance",
+    "rootNamespace": "OMK.Performance",
+    "references": [
+        "OMK.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

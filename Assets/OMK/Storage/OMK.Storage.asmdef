@@ -1,0 +1,16 @@
+{
+    "name": "OMK.Storage",
+    "rootNamespace": "OMK.Storage",
+    "references": [
+        "OMK.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

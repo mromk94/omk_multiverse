@@ -1,0 +1,24 @@
+{
+    "name": "OMK.Editor",
+    "rootNamespace": "OMK.EditorTools",
+    "references": [
+        "OMK.App",
+        "OMK.Core",
+        "OMK.Spatial",
+        "OMK.GPS",
+        "OMK.Compass",
+        "OMK.Hunt",
+        "OMK.UI"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

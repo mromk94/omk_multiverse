@@ -1,0 +1,18 @@
+{
+    "name": "OMK.Camera",
+    "rootNamespace": "OMK.Camera",
+    "references": [
+        "OMK.Core",
+        "OMK.UI",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

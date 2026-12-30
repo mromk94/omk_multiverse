@@ -1,0 +1,19 @@
+{
+    "name": "OMK.Hunt",
+    "rootNamespace": "OMK.Hunt",
+    "references": [
+        "OMK.Core",
+        "OMK.Spatial",
+        "OMK.Networking",
+        "OMK.Storage"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

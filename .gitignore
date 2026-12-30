@@ -1,0 +1,63 @@
+# Unity generated
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+[Rr]ecordings/
+
+# IDE
+.idea/
+.vs/
+.vscode/
+*.csproj
+*.sln
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Crash / profiler dumps
+sysinfo.txt
+*.stackdump
+crashlytics-build.properties
+mono_crash.*
+output_log.txt
+
+# Build artifacts (anywhere, not just Builds/) — note: builds stay
+# out of the repo by the [Bb]uilds/ rule above; these cover strays.
+*.apk
+*.aab
+*.unitypackage
+*.tmp
+*.bak
+*.orig
+*.rej
+nohup.out
+
+# Signing — never commit keystores
+*.keystore
+*.jks
+*.p12
+*.mobileprovision
+
+# Unity incremental build / cache
+[Aa]rtifacts/
+[Cc]ache/
+[Oo]n-demand[Rr]esources/
+sysinfo.txt
+*.stackdump
+boot.config.bak

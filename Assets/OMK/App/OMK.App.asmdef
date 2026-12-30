@@ -1,0 +1,30 @@
+{
+    "name": "OMK.App",
+    "rootNamespace": "OMK.App",
+    "references": [
+        "OMK.Core",
+        "OMK.Camera",
+        "OMK.Spatial",
+        "OMK.GPS",
+        "OMK.Compass",
+        "OMK.Gyroscope",
+        "OMK.Perception",
+        "OMK.Hunt",
+        "OMK.Rendering",
+        "OMK.Networking",
+        "OMK.Storage",
+        "OMK.Performance",
+        "OMK.UI",
+        "UnityEngine.UI",
+        "Unity.TextMeshPro"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
