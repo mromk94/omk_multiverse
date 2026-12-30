@@ -559,7 +559,11 @@ namespace OMK.App
                 float rel = v.RelativeHeadingDegrees;
                 bool right = rel >= 0f;
                 _sb.Length = 0;
-                _sb.Append(right ? "▶ " : "◀ ").Append(Mathf.Abs(rel).ToString("F0")).Append('°');
+                // Worded cue — the ▶/◀ glyphs render as tofu boxes on
+                // several Android devices, leaving players with a
+                // directionless degree readout.
+                _sb.Append(right ? "TURN RIGHT " : "TURN LEFT ")
+                    .Append(Mathf.Abs(rel).ToString("F0")).Append('°');
                 _pTurn.text = _sb.ToString();
                 _pTurn.color = Mathf.Abs(rel) <= _alignYawDeg ? OMKTheme.Ok : OMKTheme.Info;
             }
@@ -876,7 +880,12 @@ namespace OMK.App
 
             _guideT += dt;
             Vector2 dst = _focusR.OnScreen ? _focusR.Screen : _focusR.Edge;
-            // Direction reticle (0, 90) → target; arrow sprite points up at z=0.
+            // Direction reticle (0, 90) → target. The arrow sprite is a
+            // chevron whose apex points DOWN at z=0 (OMKTheme.Arrow):
+            // apex direction after rotation z is (sin z, −cos z), so
+            // aligning to atan2 angle `ang` needs z = ang + 90 — using
+            // 90 − ang mirrors the arrow vertically and points the player
+            // AWAY from targets above/below the reticle.
             Vector2 dir = dst - new Vector2(0f, 90f);
             if (dir.sqrMagnitude < 1f)
                 dir = Vector2.up;
@@ -885,7 +894,7 @@ namespace OMK.App
             _guideArrowRect.anchoredPosition = new Vector2(0f, 90f)
                 + dir.normalized * rad;
             // Smooth-rotate toward the target direction (no snapping).
-            float wantZ = 90f - ang;
+            float wantZ = ang + 90f;
             _guideZ = Mathf.LerpAngle(_guideZ, wantZ, 1f - Mathf.Exp(-10f * dt));
             _guideArrowRect.localEulerAngles = new Vector3(0f, 0f, _guideZ);
 

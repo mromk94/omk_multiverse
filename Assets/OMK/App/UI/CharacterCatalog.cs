@@ -17,8 +17,10 @@ namespace OMK.App
         public string CharacterId;
         /// <summary>Resources path of the model prefab (GLB import).</summary>
         public string ResourcePath;
-        /// <summary>Normalizing scale — brings the model to ~1.4m tall.</summary>
-        public float ModelScale;
+        /// <summary>Target standing height in meters — the model's real
+        /// renderer bounds are measured at bind and scaled to this, so
+        /// GLB sources in arbitrary units never produce giants or mice.</summary>
+        public float HeightMeters;
         /// <summary>Foot-level correction on the virtual floor (m).</summary>
         public float GroundOffset;
         /// <summary>Where it lives: floor, hover, air.</summary>
@@ -43,7 +45,7 @@ namespace OMK.App
         {
             CharacterId = "shiba",
             ResourcePath = "Characters/ShibaInu_Quaternius",
-            ModelScale = 3.2f,
+            HeightMeters = 1.1f,
             GroundOffset = 0f,
             Placement = PlacementProfile.Grounded,
             FacePlayer = true,
@@ -58,7 +60,7 @@ namespace OMK.App
         {
             CharacterId = "dragon",
             ResourcePath = "Characters/Dragon_Quaternius",
-            ModelScale = 1.5f,
+            HeightMeters = 2.2f,
             GroundOffset = 0f,
             Placement = PlacementProfile.Floating,
             FacePlayer = true,

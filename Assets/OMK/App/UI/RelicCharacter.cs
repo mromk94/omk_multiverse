@@ -33,6 +33,7 @@ namespace OMK.App
         Animator _animator;
         PlayableGraph _graph;
         AnimationClip[] _clips;
+        float _fitScale = 1f;
         string _playingClip = "";
         Mood _mood = Mood.Idle;
         float _moodT;
@@ -70,9 +71,18 @@ namespace OMK.App
             // models arrive on Default and would be invisible.
             foreach (var t in _model.GetComponentsInChildren<Transform>(true))
                 t.gameObject.layer = gameObject.layer;
-            _model.transform.localPosition = new Vector3(0f, profile.GroundOffset, 0f);
-            _model.transform.localScale = Vector3.one * profile.ModelScale;
             _model.transform.localRotation = Quaternion.identity;
+            // Normalize: GLB sources ship in arbitrary units — measure the
+            // real renderer bounds and scale to the profile's height, then
+            // drop the feet onto the virtual floor. No guessed constants.
+            _model.transform.localScale = Vector3.one;
+            _model.transform.localPosition = Vector3.zero;
+            Bounds b = MeasureBounds(_model);
+            float height = Mathf.Max(profile.HeightMeters, 0.2f);
+            _fitScale = height / Mathf.Max(b.size.y, 0.001f);
+            _model.transform.localScale = Vector3.one * _fitScale;
+            _model.transform.localPosition = new Vector3(
+                0f, profile.GroundOffset - b.min.y * _fitScale, 0f);
 
             _clips = clips;
             _animator = _model.GetComponentInChildren<Animator>();
@@ -164,7 +174,7 @@ namespace OMK.App
                     if (k >= 1f) Done = true;
                     break;
             }
-            _model.transform.localScale = Vector3.one * (_profile.ModelScale * pop);
+            _model.transform.localScale = Vector3.one * (_fitScale * pop);
         }
 
         // ── Playables (no AnimatorController asset required) ──────
@@ -187,6 +197,17 @@ namespace OMK.App
                 if (_clips[i].name.ToLowerInvariant().Contains(m))
                     return _clips[i];
             return null;
+        }
+
+        /// <summary>World-space renderer bounds of the model — proxies sit
+        /// at the origin so world == proxy-local here.</summary>
+        static Bounds MeasureBounds(GameObject model)
+        {
+            var rs = model.GetComponentsInChildren<Renderer>(true);
+            if (rs.Length == 0) return new Bounds(Vector3.zero, Vector3.one);
+            Bounds b = rs[0].bounds;
+            for (int i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
+            return b;
         }
     }
 }

@@ -133,6 +133,16 @@ namespace OMK.App
                 lt.intensity = 1.1f;
                 lt.shadows = LightShadows.None;
                 lt.cullingMask = 1 << WorldLayer;
+                // Fill from the camera's side — without it every face
+                // turned toward the player renders silhouette-black.
+                var fill = new GameObject("FillLight");
+                fill.transform.SetParent(go.transform, false);
+                fill.transform.rotation = Quaternion.Euler(-10f, 195f, 0f);
+                var fl = fill.AddComponent<Light>();
+                fl.type = LightType.Directional;
+                fl.intensity = 0.7f;
+                fl.shadows = LightShadows.None;
+                fl.cullingMask = 1 << WorldLayer;
             }
             _cam.fieldOfView = _fovV;
 

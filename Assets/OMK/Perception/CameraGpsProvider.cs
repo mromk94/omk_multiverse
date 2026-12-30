@@ -93,14 +93,17 @@ namespace OMK.Perception
 
         public void Shutdown() { }
 
-        // Compass-sign auto-calibration: some OEM magnetometers report
-        // azimuth counter-clockwise — a mirrored axis makes turning TOWARD
-        // a marker push it away (the "repulsion" bug). Correlating compass
-        // deltas against gyro-integrated yaw exposes the mirror.
+        // Gyro-yaw sign auto-calibration: whichever axis convention a
+        // device reports, the RELATIVE turn the gyro measures must agree
+        // with the compass delta — if Σ(dCompass · dGyro) comes out
+        // negative the gyro's yaw sign is mirrored and we flip it. Correct
+        // relative motion is the invariant that makes markers convergent;
+        // the compass anchor is left untouched so absolute azimuth stays
+        // honest even when the gyro convention is the flipped one.
         float _lastRawHeading = -1f;
-        float _calEvidence;   // Σ(dCompass · dGyro) — same-sign products accumulate
-        float _calMagnitude;  // Σ|dGyro|
-        int _compassSign = 1; // +1 standard azimuth, −1 mirrored
+        float _calEvidence;   // Σ(dCompass · dGyroRaw) — same-sign products accumulate
+        float _calMagnitude;  // Σ|dGyroRaw|
+        float _gyroYawSign = 1f;
         bool _signDecided;
 
         void UpdateHeading(float dt)
@@ -121,14 +124,12 @@ namespace OMK.Perception
             }
 
             // Device yaw this interval: gyro rotation about the gravity
-            // axis. Dot(ω, down) rises on a right turn — the compass
-            // convention. Tilt-agnostic, device-frame — always the right
-            // sign regardless of the magnetometer's azimuth convention.
+            // axis — tilt-agnostic, device-frame, no drift between fixes.
             float gmag = _gravity.magnitude;
             bool gyroUp = _gyro != null && _gyro.IsAvailable && gmag > 0.5f;
-            float yawDeg = 0f;
+            float yawRawDeg = 0f;
             if (gyroUp)
-                yawDeg = Vector3.Dot(_gyro.RotationRate, _gravity / gmag) * Mathf.Rad2Deg * dt;
+                yawRawDeg = Vector3.Dot(_gyro.RotationRate, _gravity / gmag) * Mathf.Rad2Deg * dt;
 
             if (!_hasHeading)
             {
@@ -141,28 +142,32 @@ namespace OMK.Perception
             if (!_signDecided && _lastRawHeading >= 0f)
             {
                 float dC = Mathf.DeltaAngle(_lastRawHeading, raw);
-                _calEvidence += dC * yawDeg;
-                _calMagnitude += Mathf.Abs(yawDeg);
-                if (_calMagnitude > 90f)
+                _calEvidence += dC * yawRawDeg;
+                _calMagnitude += Mathf.Abs(yawRawDeg);
+                if (_calMagnitude > 45f)
                 {
-                    _compassSign = _calEvidence < -_calMagnitude * 0.15f ? -1 : 1;
+                    _gyroYawSign = _calEvidence < -_calMagnitude * 0.15f ? -1f : 1f;
                     _signDecided = true;
-                    if (_compassSign < 0)
-                        OMKLog.Warning(ServiceName, "Compass azimuth mirrored — auto-correcting heading sign");
+                    if (_gyroYawSign < 0f)
+                        OMKLog.Warning(ServiceName, "Gyro yaw sign mirrored — auto-correcting");
                 }
             }
             _lastRawHeading = raw;
 
             // Complementary filter: the gyro carries the fast relative
-            // motion (correct sign by construction); the compass only
-            // anchors absolute north with a slow time constant. A mirrored
-            // compass is corrected by reflecting its reading back into the
-            // clockwise frame — (360 − raw) recovers true azimuth.
-            _smoothedHeading = Wrap360(_smoothedHeading + yawDeg);
-            float anchor = _compassSign > 0 ? raw : (360f - raw) % 360f;
+            // motion (sign-calibrated); the compass anchors absolute north.
+            _smoothedHeading = Wrap360(_smoothedHeading + yawRawDeg * _gyroYawSign);
             float tau = Mathf.Max(0.05f, _config.headingSmoothingSeconds);
+            if (!gyroUp)
+            {
+                // Compass-only device: adaptive smoothing — tight when
+                // turning (kills the lag that made markers trail 40-60°
+                // behind real rotation), full denoise when nearly still.
+                float rate = Mathf.Abs(Mathf.DeltaAngle(_smoothedHeading, raw));
+                tau = Mathf.Max(0.08f, tau / (1f + rate * 0.25f));
+            }
             _smoothedHeading = Wrap360(
-                Mathf.LerpAngle(_smoothedHeading, anchor, 1f - Mathf.Exp(-dt / tau)));
+                Mathf.LerpAngle(_smoothedHeading, raw, 1f - Mathf.Exp(-dt / tau)));
         }
 
         static float Wrap360(float deg) => (deg % 360f + 360f) % 360f;
