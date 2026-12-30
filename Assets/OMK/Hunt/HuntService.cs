@@ -26,6 +26,8 @@ namespace OMK.Hunt
         HuntEngine _engine;
         bool _worldPending;
         float _worldWait;
+        GeoCoordinate _lastVirtualPos;
+        bool _hadVirtualFix;
 
         public string ServiceName => "Hunt";
         public int InitPriority => 100;
@@ -99,6 +101,56 @@ namespace OMK.Hunt
             _engine.Update(deltaTime, player);
             if (_worldPending)
                 TryAnchorWorld(snap, deltaTime);
+            TrackVirtualTransition(snap);
+        }
+
+        /// <summary>
+        /// Indoor/virtual sessions anchor objects in the dead-reckoned
+        /// frame. When the FIRST real GPS fix arrives the provider jumps
+        /// the player to true position — anything already spawned keeps
+        /// its Nairobi-frame coordinates and becomes unreachable (markers
+        /// pinned at the rim, claims impossible or bogus). Re-project every
+        /// live object around the real position, preserving each one's
+        /// bearing/distance offset from the pre-jump virtual position, so
+        /// the sector stays laid out exactly where the player left it.
+        /// </summary>
+        void TrackVirtualTransition(SpatialSnapshot snap)
+        {
+            if (snap.IsVirtualFix)
+            {
+                if (snap.Position.IsValid)
+                {
+                    _lastVirtualPos = snap.Position;
+                    _hadVirtualFix = true;
+                }
+                return;
+            }
+            if (!_hadVirtualFix)
+                return;
+            _hadVirtualFix = false;
+            ReprojectObjects(_engine != null ? _engine.Objects : null, _lastVirtualPos, snap.Position);
+        }
+
+        /// <summary>
+        /// Translates every object by the virtual→real jump: keeps each
+        /// object's bearing+distance offset from <paramref name="from"/> and
+        /// re-places it relative to <paramref name="to"/>. Public + pure for
+        /// EditMode tests; called by <see cref="TrackVirtualTransition"/>.
+        /// </summary>
+        public static void ReprojectObjects(IReadOnlyList<HuntObject> objects, GeoCoordinate from, GeoCoordinate to)
+        {
+            if (objects == null || !from.IsValid || !to.IsValid)
+                return;
+            for (int i = 0; i < objects.Count; i++)
+            {
+                HuntObject o = objects[i];
+                if (o == null || !o.Position.IsValid)
+                    continue;
+                double dist = ProximityCalculator.HaversineDistanceMeters(from, o.Position);
+                double brg = ProximityCalculator.BearingDegrees(from, o.Position);
+                o.Position = GeoMath.DestinationPoint(to, brg, dist);
+            }
+            OMKLog.Info("Hunt", "First real fix — re-projected the sector onto live position");
         }
 
         /// <summary>
@@ -157,6 +209,12 @@ namespace OMK.Hunt
                     OMKLog.Warning(ServiceName, "Deploy on sector anchor — no position fix yet");
                 }
             }
+
+            // A drop inside the discovery radius would be claimable the
+            // instant it lands — always place beyond it (radius + margin).
+            float minDrop = (_engine.Settings != null ? _engine.Settings.discoveryRadiusMeters : 15f) + 5f;
+            if (distanceMeters < minDrop)
+                distanceMeters = minDrop;
 
             var obj = new HuntObject
             {
