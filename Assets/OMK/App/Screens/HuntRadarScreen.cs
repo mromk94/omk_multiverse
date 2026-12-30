@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text;
+using OMK.App.Story;
 using OMK.Hunt;
 using OMK.Spatial;
 using OMK.UI;
@@ -46,7 +47,7 @@ namespace OMK.App
             UIEntrance.Attach(screen, slide: 30f, direction: Vector2.right);
 
             Button back;
-            OMKTheme.Header(screen, "HUNT RADAR", out back, out _);
+            OMKTheme.Header(screen, Terminology.T(StorylineRegistry.Current, "huntRadar"), out back, out _);
             back.onClick.AddListener(() => nav.Back());
 
             _oracle = OMKTheme.OracleStrip(OMKTheme.Rect(screen, "OracleR",
@@ -133,9 +134,9 @@ namespace OMK.App
             }
 
             _sb.Length = 0;
-            _sb.Append(inRange).Append(" SIGNAL").Append(inRange == 1 ? "" : "S").Append(" IN RANGE");
+            _sb.Append(inRange).Append(" TRACE").Append(inRange == 1 ? "" : "S").Append(" IN RANGE");
             _count.text = _sb.ToString();
-            _oracle.SetContent(OMKVoice.Say(OMKVoice.Radar(inRange)));
+            _oracle.SetContent(OMKVoice.Say(OracleScript.Radar(inRange, StorylineRegistry.Current)));
         }
 
         void BuildDisc(RectTransform screen)

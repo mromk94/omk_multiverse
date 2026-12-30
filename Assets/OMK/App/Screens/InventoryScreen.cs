@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text;
+using OMK.App.Story;
 using OMK.Hunt;
 using OMK.UI;
 using TMPro;
@@ -142,7 +143,7 @@ namespace OMK.App
                     _sb.Append(view.Object.Lore ?? "Banked in the vault.");
                     entries[i] = new MenuCarousel.Entry
                     {
-                        Label = view.Object.DisplayName.ToUpperInvariant(),
+                        Label = StorylineRegistry.DisplayName(view.Object, StorylineRegistry.Current).ToUpperInvariant(),
                         Sub = _sb.ToString(),
                         Chip = "+" + view.Object.RewardPoints + " PTS",
                         ChipBg = OMKTheme.Ok,
@@ -158,10 +159,10 @@ namespace OMK.App
 
             HuntSession s = _hunt?.Session;
             _sb.Length = 0;
-            _sb.Append(row).Append(" OF ").Append(s != null ? s.TotalCount : 0).Append("\nCOLLECTED");
+            _sb.Append(row).Append(" OF ").Append(s != null ? s.TotalCount : 0).Append("\nCLAIMED");
             _summary.text = _sb.ToString();
             _progress.fillAmount = s != null && s.TotalCount > 0 ? (float)row / s.TotalCount : 0f;
-            _oracle.SetContent(OMKVoice.Say(OMKVoice.Inventory(row, s != null ? s.TotalCount : 0)));
+            _oracle.SetContent(OMKVoice.Say(OracleScript.Inventory(row, s != null ? s.TotalCount : 0, StorylineRegistry.Current)));
         }
     }
 }

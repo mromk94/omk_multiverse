@@ -1,3 +1,4 @@
+using OMK.App.Story;
 using OMK.Hunt;
 using OMK.UI;
 using TMPro;
@@ -44,7 +45,7 @@ namespace OMK.App
             _ticks = OMKTheme.TickRing(_card, "Ticks", 0f, 250f, 140f, 16, 2f, 9f,
                 new Color(OMKTheme.Accent.r, OMKTheme.Accent.g, OMKTheme.Accent.b, 0.4f));
 
-            OMKTheme.TextAt(_card, "Eyebrow", "SIGNAL ACQUIRED",
+            OMKTheme.TextAt(_card, "Eyebrow", "TRACE ACQUIRED",
                 new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(0f, -190f), new Vector2(0f, -158f),
                 OMKTheme.Caption, TextAlignmentOptions.Center, OMKTheme.Accent, FontStyles.Bold, 5f);
@@ -105,10 +106,11 @@ namespace OMK.App
         /// <summary>Fills the card for the revealed object before the modal opens.</summary>
         public void Present(HuntObjectView view)
         {
-            _name.text = view.Object.DisplayName;
+            _name.text = StorylineRegistry.RelicName(view.Object, StorylineRegistry.Current)
+                ?? view.Object.DisplayName;
             _tier.text = string.IsNullOrEmpty(view.Object.Tier) ? "" : view.Object.Tier;
             string dist = double.IsNaN(view.DistanceMeters) ? "nearby" : ((int)view.DistanceMeters).ToString() + " m away";
-            _detail.text = "A treasure signature resolved within your discovery radius — " + dist
+            _detail.text = "A relic signature resolved within your discovery radius — " + dist
                 + ".  +" + view.Object.RewardPoints + " PTS.";
             _lore.text = view.Object.Lore ?? "";
         }

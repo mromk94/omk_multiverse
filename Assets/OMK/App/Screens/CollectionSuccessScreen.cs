@@ -1,3 +1,4 @@
+using OMK.App.Story;
 using OMK.Hunt;
 using OMK.UI;
 using TMPro;
@@ -44,7 +45,7 @@ namespace OMK.App
             _ticks = OMKTheme.TickRing(_card, "Ticks", 0f, 226f, 130f, 20, 2f, 8f,
                 new Color(OMKTheme.Ok.r, OMKTheme.Ok.g, OMKTheme.Ok.b, 0.35f));
 
-            OMKTheme.TextAt(_card, "Eyebrow", "TREASURE COLLECTED",
+            OMKTheme.TextAt(_card, "Eyebrow", "RELIC CLAIMED",
                 new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(0f, -228f), new Vector2(0f, -196f),
                 OMKTheme.Caption, TextAlignmentOptions.Center, OMKTheme.Ok, FontStyles.Bold, 5f);
@@ -100,7 +101,8 @@ namespace OMK.App
         {
             _targetPoints = grant != null ? grant.points : 0;
             _points.text = "+0";
-            _name.text = grant != null ? grant.displayName : "";
+            _name.text = StorylineRegistry.RelicName(obj, StorylineRegistry.Current)
+                ?? (grant != null ? grant.displayName : "");
             _tier.text = obj != null && !string.IsNullOrEmpty(obj.Tier) ? obj.Tier : "";
             _lore.text = obj != null && obj.Lore != null ? obj.Lore : "";
         }

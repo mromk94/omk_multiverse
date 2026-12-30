@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text;
+using OMK.App.Story;
 using OMK.Hunt;
 using OMK.UI;
 using TMPro;
@@ -55,12 +56,12 @@ namespace OMK.App
                 new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(OMKTheme.Margin, -208f), new Vector2(-OMKTheme.Margin, -162f)));
 
-            _empty = OMKTheme.TextAt(screen, "Empty", "No fix yet — move to acquire signals.",
+            _empty = OMKTheme.TextAt(screen, "Empty", "No fix yet — move to acquire traces.",
                 new Vector2(0f, 0f), new Vector2(1f, 1f),
                 new Vector2(0f, 0f), new Vector2(0f, -80f),
                 OMKTheme.Body, TextAlignmentOptions.Center, OMKTheme.TextSecondary);
 
-            OMKTheme.TextAt(screen, "Hint", "TAP A SIGNAL TO TRACK IT IN HUNT VIEW",
+            OMKTheme.TextAt(screen, "Hint", "TAP A TRACE TO TRACK IT IN HUNT VIEW",
                 new Vector2(0f, 0f), new Vector2(1f, 0f),
                 new Vector2(0f, 8f), new Vector2(0f, 34f),
                 OMKTheme.Caption - 2, TextAlignmentOptions.Center, OMKTheme.TextDisabled, FontStyles.Bold, 3f);
@@ -154,7 +155,7 @@ namespace OMK.App
                     .Append(_hunt.TotalRewardPoints).Append(" PTS");
             }
             _summary.text = _sb.ToString();
-            _oracle.SetContent(OMKVoice.Say(OMKVoice.Discovery(nearby + revealed)));
+            _oracle.SetContent(OMKVoice.Say(OracleScript.Discovery(nearby + revealed, StorylineRegistry.Current)));
         }
 
         MenuCarousel.Entry MakeEntry(HuntObjectView view)
@@ -181,7 +182,7 @@ namespace OMK.App
 
             return new MenuCarousel.Entry
             {
-                Label = view.Object.DisplayName.ToUpperInvariant(),
+                Label = StorylineRegistry.DisplayName(view.Object, StorylineRegistry.Current).ToUpperInvariant(),
                 Sub = _sb.ToString(),
                 Chip = OMKTheme.StateLabel(view.State),
                 ChipBg = OMKTheme.StateColor(view.State) * 0.9f,

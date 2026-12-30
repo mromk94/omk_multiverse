@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text;
+using OMK.App.Story;
 using OMK.Core;
 using OMK.Hunt;
 using OMK.Spatial;
@@ -269,11 +270,11 @@ namespace OMK.App
             ApplyHudPrefs();
 
             DiscoveryState? state = target.HasValue ? target.Value.State : (DiscoveryState?)null;
-            _oracle.SetContent(OMKVoice.Say(OMKVoice.CameraHunt(state)));
+            _oracle.SetContent(OMKVoice.Say(OracleScript.CameraHunt(state, StorylineRegistry.Current)));
             if (state != _lastOracleState)
             {
                 _lastOracleState = state;
-                _wisp?.Say(OMKVoice.Bark(state));
+                _wisp?.Say(OracleScript.Bark(state));
             }
         }
 
@@ -400,7 +401,7 @@ namespace OMK.App
                 _visionChip.color = OMKTheme.TextDisabled;
             }
 
-            _targetChip.text = target.HasValue ? target.Value.Object.DisplayName.ToUpperInvariant() : "SCANNING…";
+            _targetChip.text = target.HasValue ? CachedName(target.Value.Object) : "SCANNING…";
         }
 
         // ── Compass tape: cardinal letters slide across under the bar ──
@@ -506,7 +507,7 @@ namespace OMK.App
                 OMKTheme.Caption, TextAlignmentOptions.MidlineLeft, OMKTheme.TextPrimary, FontStyles.Bold, 1f);
 
             // Signal strength bar — proximity inside the search radius.
-            OMKTheme.TextAt(panel, "SigCap", "SIGNAL",
+            OMKTheme.TextAt(panel, "SigCap", "TRACE",
                 new Vector2(0f, 0f), new Vector2(1f, 0f),
                 new Vector2(20f, 40f), new Vector2(-8f, 64f),
                 OMKTheme.Caption - 4, TextAlignmentOptions.MidlineLeft, OMKTheme.TextSecondary, FontStyles.Bold, 2f);
@@ -680,7 +681,7 @@ namespace OMK.App
             _sigilOrbit.localEulerAngles = new Vector3(0f, 0f, _anim * 55f);
 
             bool revealed = v.State == DiscoveryState.Discoverable || v.State == DiscoveryState.ClaimPending;
-            _sigilName.text = revealed ? v.Object.DisplayName.ToUpperInvariant() : "UNKNOWN SIGNAL";
+            _sigilName.text = revealed ? CachedName(v.Object) : Terminology.T(StorylineRegistry.Current, "unknownSignal");
             _sigilName.color = revealed ? OMKTheme.TextPrimary : OMKTheme.TextSecondary;
             _sigilDist.text = v.DistanceMeters.ToString("F0") + " m";
         }
@@ -806,7 +807,7 @@ namespace OMK.App
                 bool focused = target.HasValue && v.Object.Id == target.Value.Object.Id;
 
                 _data[emit].Id = v.Object.Id;
-                _data[emit].Name = revealed ? CachedName(v.Object) : "UNKNOWN SIGNAL";
+                _data[emit].Name = revealed ? CachedName(v.Object) : Terminology.T(StorylineRegistry.Current, "unknownSignal");
                 _data[emit].Chip = revealed
                     ? v.Object.Tier
                     : OMKTheme.StateLabel(v.State);
@@ -905,12 +906,15 @@ namespace OMK.App
 
         bool _wasWorldActive;
 
-        /// <summary>Stable uppercase name per object — no per-frame string allocs.</summary>
+        /// <summary>Stable uppercase name per object — storyline name when
+        /// the active storyline claims this id, else the engine name.
+        /// No per-frame string allocs.</summary>
         string CachedName(HuntObject obj)
         {
             if (!_nameCache.TryGetValue(obj.Id, out string name))
             {
-                name = obj.DisplayName.ToUpperInvariant();
+                name = (StorylineRegistry.RelicName(obj, StorylineRegistry.Current)
+                    ?? obj.DisplayName).ToUpperInvariant();
                 _nameCache[obj.Id] = name;
             }
             return name;
@@ -937,7 +941,7 @@ namespace OMK.App
 
         CollectParts BuildCollect(RectTransform screen)
         {
-            var button = OMKTheme.Button(screen, "Collect", "COLLECT",
+            var button = OMKTheme.Button(screen, "Collect", Terminology.T(StorylineRegistry.Current, "collect"),
                 new Vector2(0f, 0f), new Vector2(1f, 0f),
                 new Vector2(OMKTheme.Margin + 40f, 60f), new Vector2(-OMKTheme.Margin - 40f, 156f),
                 true, out TMP_Text label);
@@ -975,7 +979,7 @@ namespace OMK.App
             if (!target.HasValue)
             {
                 _distance.text = "";
-                _hint.text = "NO SIGNALS IN RANGE";
+                _hint.text = Terminology.T(StorylineRegistry.Current, "noSignals") + " IN RANGE";
                 SetCollect(false, "SCANNING");
                 return;
             }
@@ -990,7 +994,7 @@ namespace OMK.App
                     if (!accuracyOk)
                         SetCollect(false, "WEAK GPS");
                     else
-                        SetCollect(true, "COLLECT");
+                        SetCollect(true, Terminology.T(StorylineRegistry.Current, "collect"));
                     break;
                 case DiscoveryState.ClaimPending:
                     _hint.text = "CLAIMING…";

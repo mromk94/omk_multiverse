@@ -19,10 +19,10 @@ namespace OMK.App
         public static string Menu(int collected, int total)
         {
             if (collected <= 0)
-                return "Five signals sleep inside your sector. Wake the first.";
+                return "Five traces sleep inside your sector. Wake the first.";
             if (collected < total)
-                return (total - collected) + " signal" + (total - collected == 1 ? "" : "s") + " left. The hunt remembers you.";
-            return "Sector cleared. Every signal carries your name now.";
+                return (total - collected) + " trace" + (total - collected == 1 ? "" : "s") + " left. The hunt remembers you.";
+            return "Sector cleared. Every trace carries your name now.";
         }
 
         public static string Discovery(int inRange)
@@ -30,8 +30,8 @@ namespace OMK.App
             if (inRange <= 0)
                 return "Nothing inside the rim. Walk — the map is patient.";
             if (inRange == 1)
-                return "One signal answers. It is waiting to be found.";
-            return inRange + " signals answer your sweep. The nearest is yours to take.";
+                return "One trace answers. It is waiting to be found.";
+            return inRange + " traces answer your sweep. The nearest is yours to take.";
         }
 
         public static string Radar(int inRange)
@@ -45,11 +45,11 @@ namespace OMK.App
         {
             switch (state)
             {
-                case DiscoveryState.Nearby: return "The signal strengthens. Close the distance — fifteen metres.";
+                case DiscoveryState.Nearby: return "The trace strengthens. Close the distance — fifteen metres.";
                 case DiscoveryState.Discoverable: return "Locked. Hold steady and take it.";
                 case DiscoveryState.ClaimPending: return "Do not move. The claim is binding.";
                 case DiscoveryState.Collected: return "It is yours. The map re-weaves itself.";
-                default: return "Sweep the horizon. Signals hide just past the edge.";
+                default: return "Sweep the horizon. Traces hide just past the edge.";
             }
         }
 
@@ -71,7 +71,7 @@ namespace OMK.App
             if (collected <= 0)
                 return "Empty hands. The city will fill them.";
             if (collected < total)
-                return "A growing collection. The remaining signals feel heavier.";
+                return "A growing collection. The remaining traces feel heavier.";
             return "Complete. This is what the whole sector looks like, owned.";
         }
     }

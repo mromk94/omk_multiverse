@@ -16,12 +16,16 @@ namespace OMK.Hunt
     public sealed class HuntService : IHuntService
     {
         const string RemoteSettingsStorageKey = "omk.hunt.remoteSettings";
+        const float WorldAnchorTimeoutSeconds = 15f;
+        const float WorldAnchorAccuracyMeters = 60f;
 
         ISpatialProvider _spatial;
         IStorageService _storage;
         INetworkingService _network;
         OMKConfiguration _config;
         HuntEngine _engine;
+        bool _worldPending;
+        float _worldWait;
 
         public string ServiceName => "Hunt";
         public int InitPriority => 100;
@@ -70,7 +74,12 @@ namespace OMK.Hunt
             _engine.ClaimCancelled += o => ClaimCancelled?.Invoke(o);
 
             if (_config.huntAutoStartWorld)
-                BeginHunt(SimulatedHuntWorld.CreateNairobi());
+            {
+                // Don't spawn yet — the sector anchors to the player's
+                // first good position fix in Tick, not a fixed city.
+                _worldPending = true;
+                _worldWait = 0f;
+            }
 
             FetchRemoteSettings();
         }
@@ -88,6 +97,38 @@ namespace OMK.Hunt
                 snap.HeadingTrueDegrees,
                 snap.HeadingValid);
             _engine.Update(deltaTime, player);
+            if (_worldPending)
+                TryAnchorWorld(snap, deltaTime);
+        }
+
+        /// <summary>
+        /// The simulated sector anchors to the player's first good REAL fix —
+        /// never a hard-coded city — so distances, bearings and markers are
+        /// true on-device. After a timeout it anchors on the best available
+        /// position (coarse fix or the virtual indoor-training position),
+        /// which keeps practice mode playable with no GPS at all.
+        /// </summary>
+        void TryAnchorWorld(SpatialSnapshot snap, float deltaTime)
+        {
+            if (_engine == null || _engine.State != HuntState.Idle)
+            {
+                _worldPending = false;
+                return;
+            }
+            _worldWait += deltaTime;
+
+            bool realFix = snap.HasPositionFix && !snap.IsVirtualFix;
+            bool good = realFix && snap.HorizontalAccuracyMeters <= WorldAnchorAccuracyMeters;
+            bool timedOut = _worldWait >= WorldAnchorTimeoutSeconds;
+            if (!good && !(timedOut && snap.HasPositionFix))
+                return;
+
+            _worldPending = false;
+            BeginHunt(SimulatedHuntWorld.Create(snap.Position));
+            OMKLog.Info(ServiceName, "Sector anchored at " +
+                snap.Position.Latitude.ToString("F5") + ", " + snap.Position.Longitude.ToString("F5") +
+                " (±" + snap.HorizontalAccuracyMeters.ToString("F0") + "m" +
+                (snap.IsVirtualFix ? ", virtual" : "") + (good ? "" : ", best-effort") + ")");
         }
 
         public void BeginHunt(IReadOnlyList<HuntObject> objects)

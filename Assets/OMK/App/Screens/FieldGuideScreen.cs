@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text;
+using OMK.App.Story;
 using OMK.Hunt;
 using OMK.Spatial;
 using OMK.UI;
@@ -34,14 +35,14 @@ namespace OMK.App
 
         static readonly Relic[] Catalog =
         {
-            new Relic { Name = "Training Sigil", Tier = "CLASS I",   Points = 5,  Distance = 15f,
+            new Relic { Name = Terminology.T(StorylineRegistry.Current, "trainingSigil"), Tier = "CLASS I",   Points = 5,  Distance = 15f,
                 Lore = "A spark the Oracle left for new hunters." },
-            new Relic { Name = "Echo Cache",     Tier = "CLASS II",  Points = 10, Distance = 40f,
+            new Relic { Name = Terminology.T(StorylineRegistry.Current, "echoCache"),     Tier = "CLASS II",  Points = 10, Distance = 40f,
                 Lore = "It answers only footsteps that keep moving." },
-            new Relic { Name = "Wisp Hoard",     Tier = "CLASS III", Points = 20, Distance = 80f,
+            new Relic { Name = Terminology.T(StorylineRegistry.Current, "wispHoard"),     Tier = "CLASS III", Points = 20, Distance = 80f,
                 Lore = "Larger than it looks. Claim it slowly." },
-            new Relic { Name = "Signal Decoy",   Tier = "CLASS II",  Points = 10, Distance = 150f,
-                Lore = "A far signal to stretch your legs." },
+            new Relic { Name = Terminology.T(StorylineRegistry.Current, "signalDecoy"),   Tier = "CLASS II",  Points = 10, Distance = 150f,
+                Lore = "A far trace to stretch your legs." },
         };
 
         readonly IHuntService _hunt;
@@ -87,7 +88,7 @@ namespace OMK.App
                 new Vector2(OMKTheme.S3, -44f), new Vector2(-OMKTheme.S3, -14f),
                 OMKTheme.Caption, TextAlignmentOptions.MidlineLeft, OMKTheme.Accent, FontStyles.Bold, 4f);
             var steps = OMKTheme.TextAt(how, "Steps",
-                "1   FOCUS a relic below, tap to DEPLOY it ahead of you\n"
+                "1   FOCUS a relic below, tap to RELEASE it ahead of you\n"
                 + "2   OPEN CAMERA HUNT and face the bearing\n"
                 + "3   CLOSE THE DISTANCE until it turns DISCOVERABLE\n"
                 + "4   HOLD CLAIM — the bind counts down, then it's yours",
@@ -96,7 +97,7 @@ namespace OMK.App
                 OMKTheme.Caption + 1, TextAlignmentOptions.TopLeft, OMKTheme.TextPrimary, FontStyles.Normal, 1f);
             steps.textWrappingMode = TextWrappingModes.Normal;
 
-            OMKTheme.TextAt(screen, "Section", "PRACTICE RELICS — FOCUS, THEN TAP TO DEPLOY",
+            OMKTheme.TextAt(screen, "Section", "PRACTICE RELICS — FOCUS, THEN TAP TO RELEASE",
                 new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(OMKTheme.Margin, -436f), new Vector2(-OMKTheme.Margin, -406f),
                 OMKTheme.Caption, TextAlignmentOptions.MidlineLeft, OMKTheme.Accent, FontStyles.Bold, 3f);
@@ -106,7 +107,7 @@ namespace OMK.App
             _wheel = MenuCarousel.Attach(viewport, BuildEntries(), OnPick, focusOffset: -60f);
 
             OMKTheme.TextAt(screen, "Note",
-                "Deployed relics live in this session only — a fresh app\nstart clears them, so you can always redeploy.",
+                "Released relics live in this session only — a fresh app\nstart clears them, so you can always release again.",
                 new Vector2(0f, 0f), new Vector2(1f, 0f),
                 new Vector2(OMKTheme.Margin, 60f), new Vector2(-OMKTheme.Margin, 140f),
                 OMKTheme.Caption - 2, TextAlignmentOptions.Center, OMKTheme.TextDisabled, FontStyles.Normal, 1f)
@@ -138,13 +139,13 @@ namespace OMK.App
             {
                 entry.Sub = e.Tier + "   ·   DROPS " + e.Distance.ToString("F0")
                     + " M AHEAD   ·   +" + e.Points + " PTS\n" + e.Lore;
-                entry.Chip = "DEPLOY";
+                entry.Chip = Terminology.T(StorylineRegistry.Current, "deploy");
                 entry.ChipBg = OMKTheme.Accent;
             }
             else if (state == DiscoveryState.Collected)
             {
                 entry.Sub = e.Tier + "   ·   TAKEN   ·   +" + e.Points + " PTS BANKED";
-                entry.Chip = "COLLECTED";
+                entry.Chip = Terminology.T(StorylineRegistry.Current, "collected");
                 entry.ChipBg = OMKTheme.Ok;
                 entry.Dim = true;
             }
@@ -160,7 +161,7 @@ namespace OMK.App
                        .Append(view.Value.BearingDegrees.ToString("000")).Append("°   ·   TAP TO TRACK");
                 }
                 entry.Sub = _sb.ToString();
-                entry.Chip = "DEPLOYED";
+                entry.Chip = Terminology.T(StorylineRegistry.Current, "deployed");
                 entry.ChipBg = OMKTheme.Info;
             }
             return entry;

@@ -1,3 +1,4 @@
+using OMK.App.Story;
 using OMK.Hunt;
 using OMK.UI;
 using TMPro;
@@ -118,7 +119,7 @@ namespace OMK.App
 
             BuildAudioChips(screen);
 
-            OMKTheme.TextAt(screen, "LoopHint", "FIND   ·   APPROACH   ·   REVEAL   ·   COLLECT",
+            OMKTheme.TextAt(screen, "LoopHint", "FIND   ·   APPROACH   ·   REVEAL   ·   CLAIM",
                 new Vector2(0f, 0f), new Vector2(1f, 0f),
                 new Vector2(0f, 150f), new Vector2(0f, 182f),
                 OMKTheme.Caption, TextAlignmentOptions.Center, OMKTheme.AccentDim, FontStyles.Bold, 4f);
@@ -147,7 +148,7 @@ namespace OMK.App
                 {
                     "the sector hums.",
                     "spin the wheel, hunter.",
-                    "five signals wait out there.",
+                    "five traces wait out there.",
                     "your callsign: " + PlayerProfile.Callsign,
                     "the wisp remembers every relic.",
                 };
@@ -210,7 +211,7 @@ namespace OMK.App
                     if (shown)
                         _pips[i].color = i < collected ? OMKTheme.Ok : OMKTheme.Stroke;
                 }
-                _oracle.SetContent(OMKVoice.Say(OMKVoice.Menu(Mathf.Max(0, collected), total)));
+                _oracle.SetContent(OMKVoice.Say(OracleScript.Menu(Mathf.Max(0, collected), total, StorylineRegistry.Current)));
             }
 
             // Nearest uncollected signal — pushed through the ticker.
@@ -218,7 +219,7 @@ namespace OMK.App
             if (nearest.HasValue)
             {
                 var sb = new System.Text.StringBuilder(120);
-                sb.Append(nearest.Value.Object.DisplayName.ToUpperInvariant());
+                sb.Append(StorylineRegistry.DisplayName(nearest.Value.Object, StorylineRegistry.Current).ToUpperInvariant());
                 if (nearest.Value.Object.Tier != null)
                     sb.Append("<color=#FF7A1A> · </color>").Append(nearest.Value.Object.Tier);
                 sb.Append("<color=#FF7A1A> · </color>").Append(nearest.Value.DistanceMeters.ToString("F0"))
@@ -229,7 +230,7 @@ namespace OMK.App
             }
             else
             {
-                _ticker.SetContent("NO SIGNALS IN SECTOR<color=#FF7A1A> · </color>MOVE TO ACQUIRE");
+                _ticker.SetContent("NO TRACES IN SECTOR<color=#FF7A1A> · </color>MOVE TO ACQUIRE");
             }
         }
 
@@ -260,7 +261,7 @@ namespace OMK.App
         {
             RectTransform strip = OMKTheme.Rect(screen, "Ticker", new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(OMKTheme.Margin + 20f, -676f), new Vector2(-OMKTheme.Margin - 20f, -600f));
-            SignalTicker ticker = SignalTicker.Attach(strip, "SIGNAL");
+            SignalTicker ticker = SignalTicker.Attach(strip, Terminology.T(StorylineRegistry.Current, "signalTicker"));
 
             var button = strip.gameObject.AddComponent<Button>();
             button.targetGraphic = strip.GetComponent<Image>();
@@ -331,9 +332,9 @@ namespace OMK.App
             RectTransform viewport = OMKTheme.Center(screen, "Carousel", 0f, -190f, 720f, 520f);
             var entries = new[]
             {
-                new MenuCarousel.Entry { Label = "ENTER HUNT",       Sub = "LIVE CAMERA — CLAIM THE SIGNAL",   Target = CameraHuntScreen.ScreenId },
-                new MenuCarousel.Entry { Label = "WORLD DISCOVERY",  Sub = "EVERY SIGNAL IN YOUR SECTOR",      Target = WorldDiscoveryScreen.ScreenId },
-                new MenuCarousel.Entry { Label = "HUNT RADAR",       Sub = "ORBIT VIEW — BLIPS LIVE",          Target = HuntRadarScreen.ScreenId },
+                new MenuCarousel.Entry { Label = "ENTER HUNT",       Sub = "LIVE CAMERA — CLAIM THE TRACE",   Target = CameraHuntScreen.ScreenId },
+                new MenuCarousel.Entry { Label = "WORLD DISCOVERY",  Sub = "EVERY TRACE IN YOUR SECTOR",      Target = WorldDiscoveryScreen.ScreenId },
+                new MenuCarousel.Entry { Label = "SPIRIT RADAR",       Sub = "ORBIT VIEW — BLIPS LIVE",          Target = HuntRadarScreen.ScreenId },
                 new MenuCarousel.Entry { Label = "SQUAD HUNT",       Sub = "PARTY CHANNEL — GROUP RELAY",      Target = PartyScreen.ScreenId },
                 new MenuCarousel.Entry { Label = "FIELD GUIDE",      Sub = "PRACTICE RELICS — LEARN THE HUNT", Target = FieldGuideScreen.ScreenId },
                 new MenuCarousel.Entry { Label = "INVENTORY",        Sub = "RELICS YOU HAVE TAKEN",            Target = InventoryScreen.ScreenId },

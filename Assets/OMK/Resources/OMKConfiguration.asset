@@ -35,7 +35,7 @@ MonoBehaviour:
   cameraStartupTimeoutSeconds: 10
   cameraAutoStart: 0
   spatialSnapshotHz: 10
-  headingSmoothingSeconds: 0.35
+  headingSmoothingSeconds: 0.55
   markerCamFovH: 55
   markerCamFovV: 70
   markerMinScale: 0.55

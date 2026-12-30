@@ -20,6 +20,7 @@ namespace OMK.App
         const string KeyHudOracle = "omk.hudOracle";
         const string KeyHudOpacity = "omk.hudOpacity";
         const string KeyCameraFx = "omk.cameraFx";
+        const string KeyStoryline = "omk.storyline";
 
         /// <summary>Display name — seeded from the device on first run.</summary>
         public static string Callsign
@@ -96,6 +97,13 @@ namespace OMK.App
         {
             get => PlayerPrefs.GetFloat(KeyCameraFx, 1f);
             set => PlayerPrefs.SetFloat(KeyCameraFx, Mathf.Clamp01(value));
+        }
+
+        /// <summary>Active storyline id (registry key; empty = registry default).</summary>
+        public static string StorylineId
+        {
+            get => PlayerPrefs.GetString(KeyStoryline, "");
+            set => PlayerPrefs.SetString(KeyStoryline, value ?? "");
         }
 
         /// <summary>Applies the stored brightness to the display (Android/iOS).</summary>

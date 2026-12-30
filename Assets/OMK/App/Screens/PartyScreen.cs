@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text;
+using OMK.App.Story;
 using OMK.Hunt;
 using OMK.Spatial;
 using OMK.UI;
@@ -314,7 +315,7 @@ namespace OMK.App
                 if (views != null && views.Count > 0)
                 {
                     int pick = (int)(_clock + m.Bearing) % views.Count;
-                    m.Action = "pinged " + views[pick].Object.DisplayName;
+                    m.Action = "pinged " + StorylineRegistry.DisplayName(views[pick].Object, StorylineRegistry.Current);
                     m.ActionAt = _clock;
                     m.Status = "PINGED";
                 }

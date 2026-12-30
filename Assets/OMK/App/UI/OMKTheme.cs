@@ -662,7 +662,7 @@ namespace OMK.App
                 case OMK.Hunt.DiscoveryState.Nearby: return "NEARBY";
                 case OMK.Hunt.DiscoveryState.Discoverable: return "REVEALED";
                 case OMK.Hunt.DiscoveryState.ClaimPending: return "CLAIMING";
-                case OMK.Hunt.DiscoveryState.Collected: return "COLLECTED";
+                case OMK.Hunt.DiscoveryState.Collected: return "CLAIMED";
                 default: return state.ToString().ToUpperInvariant();
             }
         }

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using OMK.App.Story;
 using OMK.UI;
 using TMPro;
 using UnityEngine;
@@ -28,6 +29,7 @@ namespace OMK.App
             = new List<(TMP_Text, Image, System.Func<bool>)>();
         TMP_Text _opacityLabel;
         TMP_Text _fxLabel;
+        TMP_Text _worldLabel;
 
         public string Id => ScreenId;
         public bool Stackable => true;
@@ -161,7 +163,7 @@ namespace OMK.App
             RectTransform soon = Card(screen, "Soon", -938f, -1078f);
             var body = OMKTheme.TextAt(soon, "Body",
                 "MORE ON THE WAY\n"
-                + "Cloud account & sync · push signals · language\n"
+                + "Cloud account & sync · push alerts · language\n"
                 + "haptics strength · offline sector packs",
                 new Vector2(0f, 1f), new Vector2(1f, 1f),
                 new Vector2(OMKTheme.S3 + 10f, -120f), new Vector2(-OMKTheme.S3, -16f),
@@ -171,6 +173,24 @@ namespace OMK.App
                 new Vector2(1f, 1f), new Vector2(1f, 1f),
                 new Vector2(-196f, -52f), new Vector2(-OMKTheme.S2, -18f),
                 OMKTheme.Caption, TextAlignmentOptions.Center, OMKTheme.Info, FontStyles.Bold, 2f);
+
+            // ── STORYLINE WORLD ───────────────────────────────────
+            RectTransform wCard = Card(screen, "WCard", -1094f, -1210f);
+            OMKTheme.TextAt(wCard, "Cap", "STORYLINE WORLD",
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(OMKTheme.S3 + 10f, -44f), new Vector2(-OMKTheme.S3, -14f),
+                OMKTheme.Caption, TextAlignmentOptions.MidlineLeft, OMKTheme.Accent, FontStyles.Bold, 4f);
+            OMKTheme.TextAt(wCard, "Hint", "the narrator's voice and relic names",
+                new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(OMKTheme.S3 + 10f, -104f), new Vector2(-OMKTheme.S3, -78f),
+                OMKTheme.Caption - 2, TextAlignmentOptions.MidlineLeft, OMKTheme.TextSecondary, FontStyles.Normal, 1f);
+            _worldLabel = OMKTheme.TextAt(wCard, "World", "",
+                new Vector2(0f, 0f), new Vector2(0.68f, 0f),
+                new Vector2(OMKTheme.S3 + 10f, 14f), new Vector2(-8f, 44f),
+                OMKTheme.Caption, TextAlignmentOptions.MidlineLeft, OMKTheme.TextPrimary, FontStyles.Bold, 1f);
+            WorldStepper(wCard, -1);
+            WorldStepper(wCard, +1);
+            RefreshWorld();
         }
 
         public void OnShown()
@@ -180,6 +200,7 @@ namespace OMK.App
             RefreshBrightness();
             RefreshAudio();
             RefreshHud();
+            RefreshWorld();
         }
         public void OnHidden() { }
         public void Tick(float deltaTime) { }
@@ -301,6 +322,51 @@ namespace OMK.App
             _sfxLabel.text = "SFX " + (OMKSound.SfxEnabled ? "ON" : "OFF");
             _musicLabel.color = OMKSound.MusicEnabled ? OMKTheme.Ok : OMKTheme.TextDisabled;
             _sfxLabel.color = OMKSound.SfxEnabled ? OMKTheme.Ok : OMKTheme.TextDisabled;
+        }
+
+        // ── Storyline world picker ──────────────────────────────────
+
+        void WorldStepper(Transform parent, int dir)
+        {
+            bool plus = dir > 0;
+            RectTransform chip = OMKTheme.Rect(parent, plus ? "Next" : "Prev",
+                new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(plus ? -98f : -154f, 12f), new Vector2(plus ? -62f : -118f, 44f));
+            var img = chip.gameObject.AddComponent<Image>();
+            img.sprite = OMKTheme.Box;
+            img.type = Image.Type.Sliced;
+            img.color = OMKTheme.PanelSoft;
+            img.raycastTarget = true;
+            OMKTheme.TextAt(chip, "Text", plus ? ">" : "<", Vector2.zero, Vector2.one,
+                Vector2.zero, Vector2.zero,
+                OMKTheme.Caption, TextAlignmentOptions.Center, OMKTheme.Accent, FontStyles.Bold);
+            var btn = chip.gameObject.AddComponent<Button>();
+            btn.targetGraphic = img;
+            btn.onClick.AddListener(() =>
+            {
+                StepWorld(dir);
+                OMKSound.Play(OMKSound.Sfx.Click, 0.6f);
+            });
+        }
+
+        void StepWorld(int dir)
+        {
+            var all = StorylineRegistry.All;
+            int idx = 0;
+            for (int i = 0; i < all.Length; i++)
+                if (all[i].Id == PlayerProfile.StorylineId) { idx = i; break; }
+            idx = (idx + dir + all.Length) % all.Length;
+            PlayerProfile.StorylineId = all[idx].Id;
+            RefreshWorld();
+            _oracle.SetContent(OMKVoice.Say(all[idx].Oracle.Intro));
+        }
+
+        void RefreshWorld()
+        {
+            Storyline s = StorylineRegistry.Current;
+            _worldLabel.text = "<color=#" + ColorUtility.ToHtmlStringRGB(s.Accent) + ">"
+                + s.DisplayName + "</color>   <color=#8B8B92>"
+                + s.Country.ToUpperInvariant() + "</color>";
         }
 
         // ── HUNT HUD card helpers ───────────────────────────────────

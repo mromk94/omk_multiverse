@@ -187,6 +187,11 @@ namespace OMK.Perception
                 && _gps.Current.IsValid
                 && _gps.SecondsSinceLastFix <= _config.gpsStaleFixSeconds;
 
+            // Dead-reckoning continues from the last real fix — without this
+            // a dropped fix teleports the player back to the sector anchor.
+            if (fix)
+                _virtualPos = _gps.Current;
+
             bool compassUp = _compass != null && _compass.IsAvailable;
             bool gyroUp = _gyro != null && _gyro.IsAvailable;
 
