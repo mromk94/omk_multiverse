@@ -240,6 +240,7 @@ namespace OMK.App
             runtime.RegisterService<ISpatialService>(new SpatialService());
             runtime.RegisterService<ICameraService>(new CameraService());
             runtime.RegisterService<IUIService>(new UIService());
+            runtime.RegisterService<Orientation.IOrientationService>(new Orientation.DeviceOrientationProvider());
             runtime.RegisterService<ISpatialProvider>(new CameraGpsProvider());
             runtime.RegisterService<IHuntService>(new HuntService());
             runtime.RegisterService<IQuestService>(new QuestService());

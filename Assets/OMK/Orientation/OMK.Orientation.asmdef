@@ -1,0 +1,17 @@
+{
+    "name": "OMK.Orientation",
+    "rootNamespace": "OMK.Orientation",
+    "references": [
+        "OMK.Core",
+        "OMK.Compass"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

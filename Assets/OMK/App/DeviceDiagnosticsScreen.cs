@@ -136,6 +136,16 @@ namespace OMK.App
                 sb.Append(" | att (").Append(e.x.ToString("F0")).Append(", ")
                   .Append(e.y.ToString("F0")).Append(", ").Append(e.z.ToString("F0")).Append(')');
             }
+            sb.Append('\n');
+
+            // The authoritative orientation pipeline — active source,
+            // confidence, camera pose. This is what the HUD markers use.
+            var osrc = (OMK.Orientation.OrientationSource)snap.OrientationSource;
+            sb.Append("ORIENT: ").Append(osrc);
+            if (osrc != OMK.Orientation.OrientationSource.None)
+                sb.Append(" | conf ").Append((snap.HeadingConfidence01 * 100f).ToString("F0")).Append('%')
+                  .Append(" | cam ").Append(snap.CameraPitchDegrees.ToString("F0")).Append('°')
+                  .Append('/').Append(snap.CameraRollDegrees.ToString("F0")).Append('°');
             sb.Append("\n\n");
 
             sb.Append("SENSORS: gyro ").Append(caps.GyroscopePresent ? "Y" : "N")

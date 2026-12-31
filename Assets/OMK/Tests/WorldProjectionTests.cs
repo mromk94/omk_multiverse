@@ -33,9 +33,14 @@ namespace OMK.Tests
             return new GeoCoordinate(p.Latitude, p.Longitude, p.Altitude + altDelta);
         }
 
+        /// <summary>Camera attitude for a simulated device pose —
+        /// zero-roll camera convention, same as the dev sim override.</summary>
+        static Quaternion Att(float heading = 0f, float pitch = 0f) =>
+            Quaternion.Euler(-pitch, heading, 0f);
+
         static WorldProjection.Result Proj(GeoCoordinate target,
             float heading = 0f, float pitch = 0f) =>
-            WorldProjection.Project(Player, target, heading, pitch, Cfg, Screen);
+            WorldProjection.Project(Player, target, Att(heading, pitch), Cfg, Screen);
 
         // ── Front hemisphere ────────────────────────────────────────
 
@@ -258,7 +263,7 @@ namespace OMK.Tests
         public void InvalidCoordinates_ProduceInvalidResult()
         {
             var bad = new GeoCoordinate(95, 0, 0); // latitude out of range
-            var r = WorldProjection.Project(Player, bad, 0f, 0f, Cfg, Screen);
+            var r = WorldProjection.Project(Player, bad, Att(), Cfg, Screen);
 
             Assert.IsFalse(r.Valid);
             Assert.IsFalse(r.OnScreen);
@@ -268,7 +273,7 @@ namespace OMK.Tests
         public void MissingGps_PlayerInvalid_ProducesInvalidResult()
         {
             var noFix = new GeoCoordinate(double.NaN, double.NaN, 0);
-            var r = WorldProjection.Project(noFix, At(0, 40), 0f, 0f, Cfg, Screen);
+            var r = WorldProjection.Project(noFix, At(0, 40), Att(), Cfg, Screen);
 
             Assert.IsFalse(r.Valid);
             Assert.IsFalse(r.OnScreen);
@@ -288,11 +293,122 @@ namespace OMK.Tests
         }
 
         [Test]
-        public void NaNHeading_ProducesInvalidResult()
+        public void NaNAttitude_ProducesInvalidResult()
         {
-            var r = Proj(At(0, 40), heading: float.NaN);
+            var nan = new Quaternion(float.NaN, 0f, 0f, float.NaN);
+            var r = WorldProjection.Project(Player, At(0, 40), nan, Cfg, Screen);
 
             Assert.IsFalse(r.Valid);
+        }
+
+        [Test]
+        public void ZeroAttitude_ProducesInvalidResult()
+        {
+            var zero = new Quaternion(0f, 0f, 0f, 0f);
+            var r = WorldProjection.Project(Player, At(0, 40), zero, Cfg, Screen);
+
+            Assert.IsFalse(r.Valid);
+        }
+
+        // ── Spec §7: camera-relative cardinal sweep ─────────────────
+        // A fixed target at geographic north while the device rotates
+        // through the compass rose — the indicator must track the camera
+        // view, left/right/behind all correct.
+
+        [Test]
+        public void NorthTarget_DeviceFacesNorth_Centered()
+        {
+            var r = Proj(At(0, 40), heading: 0f);
+
+            Assert.IsTrue(r.OnScreen);
+            Assert.IsFalse(r.Behind);
+            Assert.AreEqual(0f, r.RelBearingDeg, 0.5f);
+            Assert.AreEqual(0f, r.Screen.x, 0.5f);
+        }
+
+        [Test]
+        public void NorthTarget_DeviceFacesEast_IndicatorLeft()
+        {
+            // Camera yawed 90° right → north falls 90° to camera's left.
+            var r = Proj(At(0, 40), heading: 90f);
+
+            Assert.AreEqual(-90f, r.RelBearingDeg, 0.5f);
+            Assert.Less(r.CamDir.x, 0f);
+            Assert.AreEqual(-1, r.EdgeDirX);
+            Assert.Less(r.Edge.x, 0f);
+        }
+
+        [Test]
+        public void NorthTarget_DeviceFacesSouth_IndicatorBehind()
+        {
+            var r = Proj(At(0, 40), heading: 180f);
+
+            Assert.IsTrue(r.Behind);
+            Assert.IsFalse(r.OnScreen);
+            Assert.AreEqual(180f, Mathf.Abs(r.RelBearingDeg), 0.5f);
+        }
+
+        [Test]
+        public void NorthTarget_DeviceFacesWest_IndicatorRight()
+        {
+            var r = Proj(At(0, 40), heading: 270f);
+
+            Assert.AreEqual(90f, r.RelBearingDeg, 0.5f);
+            Assert.Greater(r.CamDir.x, 0f);
+            Assert.AreEqual(1, r.EdgeDirX);
+            Assert.Greater(r.Edge.x, 0f);
+        }
+
+        [Test]
+        public void DiagonalTargets_LandInCorrectQuadrants()
+        {
+            // Device faces north; targets at NE/NW/SE/SW.
+            var ne = Proj(At(45, 40));
+            Assert.IsTrue(ne.OnScreen == false); // 45° > 30° h-half-FOV
+            Assert.AreEqual(1, ne.EdgeDirX);
+            Assert.AreEqual(45f, ne.RelBearingDeg, 0.5f);
+
+            var nw = Proj(At(315, 40));
+            Assert.AreEqual(-1, nw.EdgeDirX);
+            Assert.AreEqual(-45f, nw.RelBearingDeg, 0.5f);
+
+            var se = Proj(At(135, 40));
+            Assert.IsTrue(se.Behind);
+            Assert.AreEqual(1, se.EdgeDirX);   // shortest turn is right
+            Assert.AreEqual(135f, se.RelBearingDeg, 0.5f);
+
+            var sw = Proj(At(225, 40));
+            Assert.IsTrue(sw.Behind);
+            Assert.AreEqual(-1, sw.EdgeDirX);
+            Assert.AreEqual(-135f, sw.RelBearingDeg, 0.5f);
+        }
+
+        [Test]
+        public void WrapSeam_NoReversalAt360()
+        {
+            // Device at 359.5° vs 0.5° — the target at north must sit on
+            // nearly the same pixels either side of the seam.
+            var a = Proj(At(0, 40), heading: 359.5f);
+            var b = Proj(At(0, 40), heading: 0.5f);
+
+            Assert.AreEqual(0.5f, a.RelBearingDeg, 0.1f);
+            Assert.AreEqual(-0.5f, b.RelBearingDeg, 0.1f);
+            Assert.AreEqual(a.Screen.x, -b.Screen.x, 1f); // mirrored, not jumped
+            Assert.AreEqual(a.EdgeDirX, b.EdgeDirX);      // both on-screen → 0
+        }
+
+        [Test]
+        public void BehindRight_SaysTurnRight_BehindLeft_SaysTurnLeft()
+        {
+            var br = Proj(At(150, 40));
+            Assert.IsTrue(br.Behind);
+            Assert.AreEqual(1, br.EdgeDirX);
+            Assert.Greater(br.Edge.x, 0f);
+
+            var bl = Proj(At(210, 40));
+            Assert.IsTrue(bl.Behind);
+            Assert.AreEqual(-1, bl.EdgeDirX);
+            Assert.Less(bl.Edge.x, 0f);
         }
 
         [Test]

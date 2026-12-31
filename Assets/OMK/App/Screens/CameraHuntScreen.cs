@@ -67,8 +67,9 @@ namespace OMK.App
             public double Dist;
             public WorldProjection.Result R;
             public CharacterProfile Profile;
-            public float Elev3d;
-            public float MarkerPitch;
+            public float ProfElevDeg;   // creature elevation, world degrees
+            public Vector3 ElevDir;     // creature placement dir (camera-local)
+            public Vector3 MarkerDir;   // blended marker dir (camera-local)
         }
         readonly Cand[] _cands = new Cand[32];
         readonly WorldMarkerPool.Data[] _data;
@@ -101,6 +102,7 @@ namespace OMK.App
         Vector2 _diagMarkPos;
         bool _diagMarkOn;
         float _diagElev, _diagMkPitch;
+        float _diagSimRelYaw;
 
         public string Id => ScreenId;
         public bool Stackable => true;
@@ -447,15 +449,6 @@ namespace OMK.App
                 _hudGroup.alpha = _hudOpacity;
         }
 
-        static float WrapDeg(float deg)
-        {
-            deg %= 360f;
-            if (deg > 180f) deg -= 360f;
-            if (deg < -180f) deg += 360f;
-            return deg;
-        }
-
-
         // ── World-locked markers ─────────────────────────────────────
 
         /// <summary>
@@ -481,19 +474,20 @@ namespace OMK.App
             _wasWorldActive = true;
 
             Vector2 size = _screenRoot.rect.size;
-            // Markers share the world camera's cone — EffectiveFovV is
-            // derived from FovH + aspect, so vertical coverage matches too.
             WorldProjection.Settings proj = _proj;
-            if (_world3d != null) proj.FovV = _world3d.EffectiveFovV;
 
-            // Dev sim overrides — replace device heading / camera pitch
-            // for ALL projections so a simulated "camera rotation" moves
-            // the whole world coherently.
+            // ONE camera attitude for every transform this frame — the
+            // authoritative snapshot quaternion, or a yaw+pitch Euler
+            // for dev sim overrides (zero-roll camera convention, same
+            // construction OrientationFusion documents).
             bool simActive = SpatialDiagnosticOverlay.Active && _diag.SimOn;
-            float hdgUse = simActive && _diag.SimHeading.HasValue
-                ? _diag.SimHeading.Value : snap.HeadingTrueDegrees;
-            float pitchUse = simActive && _diag.SimPitch.HasValue
-                ? _diag.SimPitch.Value : snap.CameraPitchDegrees;
+            Quaternion attUse = snap.DeviceAttitude;
+            if (simActive && (_diag.SimHeading.HasValue || _diag.SimPitch.HasValue))
+            {
+                float az = _diag.SimHeading ?? snap.HeadingTrueDegrees;
+                float pitch = _diag.SimPitch ?? snap.CameraPitchDegrees;
+                attUse = Quaternion.Euler(-pitch, az, 0f);
+            }
 
             // Distance-sorted candidates, nearest first (insertion sort —
             // the session roster is a handful of objects).
@@ -512,36 +506,37 @@ namespace OMK.App
                     continue;
                 WorldProjection.Result r = WorldProjection.Project(
                     snap.Position, v.Object.Position,
-                    hdgUse, pitchUse, proj, size);
+                    attUse, proj, size);
                 if (!r.Valid)
                     continue;
 
-                // Marker↔creature alignment: the creature's placement
-                // elevation is computed once per candidate. Far targets
-                // keep the marker at the geographic bearing point; as the
-                // player closes in the marker blends onto the creature so
-                // aiming at the marker IS aiming at the treasure. The
-                // geographic position itself is never touched.
+                // Marker↔creature alignment: both directions come out of
+                // the SAME camera transform — far targets keep the marker
+                // on the geographic bearing point; closing in blends its
+                // elevation onto the creature's, so aiming at the marker
+                // IS aiming at the treasure. The geographic position is
+                // never touched.
                 CharacterProfile cp = CharacterCatalog.For(v.Object);
-                float elev3d = r.RelPitchDeg;
+                float profElev = r.GeoElevDeg;
                 if (_ar3DEnabled)
-                    elev3d = (float)SpatialIntelligence.ProfileElevationDeg(
+                    profElev = (float)SpatialIntelligence.ProfileElevationDeg(
                         cp.Placement, v.DistanceMeters,
-                        _groundDrop, _airborneElev) - pitchUse;
-                float markerPitch = Mathf.Lerp(r.RelPitchDeg, elev3d,
+                        _groundDrop, _airborneElev);
+                float blendElev = Mathf.Lerp(r.GeoElevDeg, profElev,
                     (float)SpatialIntelligence.MarkerAlignBlend(
                         v.DistanceMeters, _markerAlignM));
+                Vector3 elevDir = WorldProjection.CameraLocalDir(
+                    r.BearingDeg, profElev, attUse);
+                Vector3 markerDir = WorldProjection.CameraLocalDir(
+                    r.BearingDeg, blendElev, attUse);
 
                 if (target.HasValue && v.Object.Id == target.Value.Object.Id)
                 {
                     _focusR = r;
                     _focusValid = true;
                     _focusDist = v.DistanceMeters;
-                    float vHalfF = Mathf.Max(1f, proj.FovV * 0.5f);
-                    float halfHF = size.y * 0.5f;
-                    _focusMPos = new Vector2(r.Screen.x, markerPitch / vHalfF * halfHF);
-                    _focusMEdge = new Vector2(r.Edge.x, Mathf.Clamp(_focusMPos.y,
-                        -halfHF + proj.EdgeMargin, halfHF - proj.EdgeMargin));
+                    WorldProjection.ProjectCamDir(markerDir, proj, size,
+                        out _focusMPos, out _focusMEdge, out _, out _);
                 }
 
                 int j = candCount++;
@@ -554,8 +549,9 @@ namespace OMK.App
                 _cands[j].Dist = v.DistanceMeters;
                 _cands[j].R = r;
                 _cands[j].Profile = cp;
-                _cands[j].Elev3d = elev3d;
-                _cands[j].MarkerPitch = markerPitch;
+                _cands[j].ProfElevDeg = profElev;
+                _cands[j].ElevDir = elevDir;
+                _cands[j].MarkerDir = markerDir;
             }
 
             // Dev sim target — a synthetic treasure running through the
@@ -577,16 +573,17 @@ namespace OMK.App
                 _simView = new HuntObjectView(_simObj, DiscoveryState.Discoverable,
                     _diag.SimDist, _diag.SimBearing, 0f, true, 0f);
                 WorldProjection.Result r = WorldProjection.Project(
-                    snap.Position, _simObj.Position, hdgUse, pitchUse, proj, size);
+                    snap.Position, _simObj.Position, attUse, proj, size);
+                _diagSimRelYaw = r.Valid ? r.RelBearingDeg : 0f;
                 if (r.Valid)
                 {
                     CharacterProfile cp = CharacterCatalog.For(_simObj);
-                    float elev3d = r.RelPitchDeg;
+                    float profElev = r.GeoElevDeg;
                     if (_ar3DEnabled)
-                        elev3d = (float)SpatialIntelligence.ProfileElevationDeg(
+                        profElev = (float)SpatialIntelligence.ProfileElevationDeg(
                             cp.Placement, _diag.SimDist,
-                            _groundDrop, _airborneElev) - pitchUse;
-                    float markerPitch = Mathf.Lerp(r.RelPitchDeg, elev3d,
+                            _groundDrop, _airborneElev);
+                    float blendElev = Mathf.Lerp(r.GeoElevDeg, profElev,
                         (float)SpatialIntelligence.MarkerAlignBlend(
                             _diag.SimDist, _markerAlignM));
                     int j = candCount++;
@@ -599,8 +596,11 @@ namespace OMK.App
                     _cands[j].Dist = _diag.SimDist;
                     _cands[j].R = r;
                     _cands[j].Profile = cp;
-                    _cands[j].Elev3d = elev3d;
-                    _cands[j].MarkerPitch = markerPitch;
+                    _cands[j].ProfElevDeg = profElev;
+                    _cands[j].ElevDir = WorldProjection.CameraLocalDir(
+                        r.BearingDeg, profElev, attUse);
+                    _cands[j].MarkerDir = WorldProjection.CameraLocalDir(
+                        r.BearingDeg, blendElev, attUse);
                 }
             }
 
@@ -610,15 +610,11 @@ namespace OMK.App
             {
                 HuntObjectView v = _cands[i].View >= 0 ? views[_cands[i].View] : _simView;
                 WorldProjection.Result r = _cands[i].R;
-                // Blended marker point — same yaw as the projection, pitch
-                // eased toward the creature's elevation at close range.
-                float vHalf = Mathf.Max(1f, proj.FovV * 0.5f);
-                float halfH = size.y * 0.5f;
-                float edgeY = halfH - proj.EdgeMargin;
-                Vector2 mScreen = new Vector2(r.Screen.x,
-                    _cands[i].MarkerPitch / vHalf * halfH);
-                Vector2 mEdge = new Vector2(r.Edge.x,
-                    Mathf.Clamp(mScreen.y, -edgeY, edgeY));
+                // Blended marker point — same camera transform, its
+                // direction eased toward the creature's elevation at
+                // close range.
+                WorldProjection.ProjectCamDir(_cands[i].MarkerDir, proj, size,
+                    out Vector2 mScreen, out Vector2 mEdge, out _, out _);
                 Vector2 at = r.OnScreen ? mScreen : mEdge;
 
                 bool cluttered = false;
@@ -669,12 +665,13 @@ namespace OMK.App
                 {
                     _diagMarkPos = at;
                     _diagMarkOn = r.OnScreen;
-                    _diagElev = _cands[i].Elev3d;
-                    _diagMkPitch = _cands[i].MarkerPitch;
+                    _diagElev = _cands[i].ProfElevDeg;
+                    _diagMkPitch = Mathf.Asin(Mathf.Clamp(
+                        _cands[i].MarkerDir.y, -1f, 1f)) * Mathf.Rad2Deg;
                 }
 
-                // 3D creature — same direction the marker claims, placed
-                // per its profile (Grounded on the estimated floor,
+                // 3D creature — same camera transform the marker used,
+                // placed per its profile (Grounded on the estimated floor,
                 // Floating on the horizon). On-screen only; edge/behind
                 // targets keep their UI marker alone.
                 if (_ar3DEnabled)
@@ -687,7 +684,7 @@ namespace OMK.App
                     // only; the geographic anchor is untouched.
                     float ws = (float)SpatialIntelligence.CreatureScale(dd, _scale);
                     _world3d.Set(emit - 1, r.OnScreen, v.Object.Id, cp,
-                        r.RelBearingDeg, _cands[i].Elev3d, dd, ws,
+                        _cands[i].ElevDir, dd, ws,
                         RarityColor(v.Object.RewardPoints), v.State);
                     // Late-resolving async load → bind when it lands.
                     if (_world3d.NeedsModel(v.Object.Id)
@@ -697,7 +694,7 @@ namespace OMK.App
             }
 
             for (int i = emit; i < _data.Length; i++)
-                _world3d.Set(i, false, null, default, 0f, 0f, 0f, 0f, default, default);
+                _world3d.Set(i, false, null, default, Vector3.forward, 0f, 0f, default, default);
 
             _markers.Apply(_data, emit, dt);
         }
@@ -735,7 +732,7 @@ namespace OMK.App
                 f.Target = _simObj.Position;
                 f.Distance = _diag.SimDist;
                 f.Bearing = _diag.SimBearing;
-                f.RelYaw = WrapDeg((float)(_diag.SimBearing - f.Heading));
+                f.RelYaw = _diagSimRelYaw; // authoritative projection, not heading subtraction
                 f.ProxState = "SIM";
             }
             else if (target.HasValue && !double.IsNaN(target.Value.DistanceMeters)

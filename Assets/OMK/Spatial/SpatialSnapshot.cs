@@ -23,7 +23,11 @@ namespace OMK.Spatial
             bool gyroscopeActive,
             bool cameraFeedActive,
             bool isVirtualFix = false,
-            float cameraPitchDegrees = 0f)
+            float cameraPitchDegrees = 0f,
+            float headingConfidence01 = -1f,
+            int orientationSource = 0,
+            float cameraRollDegrees = 0f,
+            float deviceRollDegrees = 0f)
         {
             Timestamp = timestamp;
             Position = position;
@@ -38,6 +42,10 @@ namespace OMK.Spatial
             CameraFeedActive = cameraFeedActive;
             IsVirtualFix = isVirtualFix;
             CameraPitchDegrees = cameraPitchDegrees;
+            HeadingConfidence01 = headingConfidence01;
+            OrientationSource = orientationSource;
+            CameraRollDegrees = cameraRollDegrees;
+            DeviceRollDegrees = deviceRollDegrees;
         }
 
         /// <summary>Time.time when the snapshot was taken.</summary>
@@ -72,9 +80,23 @@ namespace OMK.Spatial
 
         /// <summary>
         /// Camera elevation above the horizon in degrees (+ looking up),
-        /// fused from gyro attitude with gravity sanity-checking. Used by
-        /// world-locked marker projection; 0 when level/unknown.
+        /// fused by the orientation provider. Used by world-locked marker
+        /// projection; 0 when level/unknown.
         /// </summary>
         public float CameraPitchDegrees { get; }
+
+        /// <summary>0–1 trust in <see cref="HeadingTrueDegrees"/> from the
+        /// orientation provider (−1 = orientation pipeline absent).</summary>
+        public float HeadingConfidence01 { get; }
+
+        /// <summary>Which orientation source produced this snapshot —
+        /// OMK.Orientation.OrientationSource as int (0 = none).</summary>
+        public int OrientationSource { get; }
+
+        /// <summary>Horizon tilt about the camera axis, degrees.</summary>
+        public float CameraRollDegrees { get; }
+
+        /// <summary>Rotation about the device top-edge axis, degrees.</summary>
+        public float DeviceRollDegrees { get; }
     }
 }

@@ -4,6 +4,7 @@
     "references": [
         "OMK.Core",
         "OMK.Spatial",
+        "OMK.Orientation",
         "OMK.Hunt",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",

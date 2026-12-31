@@ -212,13 +212,16 @@ namespace OMK.App
 
         /// <summary>
         /// Places pool slot <paramref name="slot"/> at the direction the
-        /// marker projection already computed. Direction convention:
-        /// yaw right / pitch up, degrees, same as WorldProjection.Result.
+        /// marker projection already computed. <paramref name="camDir"/>
+        /// is the camera-LOCAL normalized direction from
+        /// WorldProjection (+z forward, +x right, +y up) — the layer
+        /// camera sits at the origin looking +z, so dir × distance lands
+        /// the creature on exactly the pixels the marker projects to.
         /// <paramref name="ownerId"/> is the HuntObject id — when a slot
         /// changes hands its character is reset to the crystal fallback.
         /// </summary>
         public void Set(int slot, bool on, string ownerId, CharacterProfile profile,
-            float relYawDeg, float relPitchDeg, float displayDistMeters,
+            Vector3 camDir, float displayDistMeters,
             float worldScale, Color color, DiscoveryState state)
         {
             if (!on && slot >= _pool.Count) return; // never built — nothing to hide
@@ -247,8 +250,9 @@ namespace OMK.App
                 }
             }
 
-            Vector3 dir = Quaternion.Euler(-relPitchDeg, relYawDeg, 0f) * Vector3.forward;
-            p.BasePos = dir * displayDistMeters;
+            p.BasePos = camDir.sqrMagnitude > 1e-6f
+                ? camDir.normalized * displayDistMeters
+                : Vector3.forward * displayDistMeters;
             if (!p.On) { p.On = true; p.T.gameObject.SetActive(true); }
             p.T.localScale = Vector3.one * worldScale;
             p.Char.SetState(state);

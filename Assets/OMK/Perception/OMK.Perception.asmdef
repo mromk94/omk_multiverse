@@ -7,7 +7,8 @@
         "OMK.GPS",
         "OMK.Compass",
         "OMK.Gyroscope",
-        "OMK.Camera"
+        "OMK.Camera",
+        "OMK.Orientation"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

@@ -9,6 +9,7 @@
         "OMK.Compass",
         "OMK.Gyroscope",
         "OMK.Perception",
+        "OMK.Orientation",
         "OMK.Hunt",
         "OMK.Rendering",
         "OMK.Networking",
