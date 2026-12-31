@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using OMK.Compass;
 using OMK.Core;
@@ -70,10 +71,13 @@ namespace OMK.Orientation
             // timebase becomes the quaternion smoothing timebase.
             if (context.Config != null && context.Config.headingSmoothingSeconds > 0f)
                 _smoothTau = context.Config.headingSmoothingSeconds;
-            _bridge.Start();
-            OMKLog.Info(ServiceName, _bridge.Running
-                ? "Sensor bridge live — inventory: " + (_bridge.ReportedSensorNames.Length > 0 ? _bridge.ReportedSensorNames : "unknown")
-                : "Sensor bridge unavailable — Unity compass fallback only");
+            // Bridge start is best-effort and non-blocking: on Android the
+            // JNI/binder work runs on a background thread so a wedged
+            // sensor HAL can never freeze boot; failures degrade to the
+            // Unity-compass source rather than aborting startup.
+            try { _bridge.Start(); }
+            catch (Exception e) { OMKLog.Warning(ServiceName, "Bridge start failed: " + e.Message); }
+            OMKLog.Info(ServiceName, "Orientation engine up — sensor bridge starting; compass fallback ready");
         }
 
         public void Shutdown() => _bridge.Stop();

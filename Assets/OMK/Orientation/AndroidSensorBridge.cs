@@ -54,37 +54,38 @@ namespace OMK.Orientation
 
         readonly object _lock = new object();
         Reading _rv, _gameRv, _accel, _mag, _gyro;
-        bool _running;
+        volatile bool _running;
+        volatile bool _started;
         bool _simulating;
         float _simStart;
         List<int> _reportedTypes = new List<int>();
         string _reportedNames = "";
+        int _displayRotation;
 
 #if UNITY_ANDROID && !UNITY_EDITOR
         AndroidJavaObject _manager;
-        SensorListener _listener;
-        AndroidJavaObject _activity;
+        List<SensorListener> _listeners = new List<SensorListener>(5);
 
+        /// <summary>One listener PER sensor type — the callback already
+        /// knows its type, so the hot path does a single array fetch and
+        /// no reflective getType/field round-trips on the main thread.</summary>
+        [UnityEngine.Scripting.Preserve]
         sealed class SensorListener : AndroidJavaProxy
         {
             readonly AndroidSensorBridge _o;
-            public SensorListener(AndroidSensorBridge o)
-                : base("android.hardware.SensorEventListener") { _o = o; }
+            readonly int _type;
+            public SensorListener(AndroidSensorBridge o, int type)
+                : base("android.hardware.SensorEventListener") { _o = o; _type = type; }
 
             // ReSharper disable once InconsistentNaming — JNI signature
+            [UnityEngine.Scripting.Preserve]
             void onSensorChanged(AndroidJavaObject sensorEvent)
-            {
-                float[] v = sensorEvent.Get<float[]>("values");
-                int type = sensorEvent.Get<AndroidJavaObject>("sensor")
-                    .Call<int>("getType");
-                _o.OnValues(type, v);
-            }
+                => _o.OnValues(_type, sensorEvent.Get<float[]>("values"));
 
             // ReSharper disable once InconsistentNaming — JNI signature
+            [UnityEngine.Scripting.Preserve]
             void onAccuracyChanged(AndroidJavaObject sensor, int accuracy)
-            {
-                _o.OnAccuracy(sensor.Call<int>("getType"), accuracy);
-            }
+                => _o.OnAccuracy(_type, accuracy);
         }
 #endif
 
@@ -111,9 +112,16 @@ namespace OMK.Orientation
         public Reading Mag { get { lock (_lock) return _mag; } }
         public Reading Gyro { get { lock (_lock) return _gyro; } }
 
+        /// <summary>
+        /// Starts sensor acquisition. On Android EVERY JNI/binder call runs
+        /// on a background thread — a wedged vendor sensor HAL must never
+        /// freeze app start (this used to run inside Awake). Listeners are
+        /// registered with an explicit main-Looper Handler so events land
+        /// on the main thread regardless of where registration happens.
+        /// </summary>
         public void Start()
         {
-            if (_running || _simulating) return;
+            if (_running || _simulating || _started) return;
 
             if (Application.isEditor)
             {
@@ -125,27 +133,13 @@ namespace OMK.Orientation
             }
 
 #if UNITY_ANDROID && !UNITY_EDITOR
-            try
+            _started = true;
+            var t = new System.Threading.Thread(WorkerStart)
             {
-                var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
-                _activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity");
-                _manager = _activity.Call<AndroidJavaObject>("getSystemService", "sensor");
-                if (_manager == null) return;
-
-                EnumerateSensors();
-                _listener = new SensorListener(this);
-
-                _rv.Present   = Register(TYPE_ROTATION_VECTOR);
-                _gameRv.Present = Register(TYPE_GAME_ROTATION_VECTOR);
-                _accel.Present = Register(TYPE_ACCELEROMETER);
-                _mag.Present   = Register(TYPE_MAGNETIC_FIELD);
-                _gyro.Present  = Register(TYPE_GYROSCOPE);
-                _running = true;
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning("[Orientation] SensorManager bridge failed: " + e.Message);
-            }
+                IsBackground = true,
+                Name = "OMK-SensorBridge"
+            };
+            t.Start();
 #endif
         }
 
@@ -153,39 +147,32 @@ namespace OMK.Orientation
         {
             _simulating = false;
             _running = false;
+            _started = false;
 #if UNITY_ANDROID && !UNITY_EDITOR
-            if (_manager != null && _listener != null)
+            AndroidJavaObject m; List<SensorListener> ls;
+            lock (_lock) { m = _manager; ls = _listeners; _manager = null; _listeners = new List<SensorListener>(5); }
+            if (m != null && ls.Count > 0)
             {
-                try { _manager.Call("unregisterListener", _listener); }
-                catch (Exception) { /* listener already gone */ }
+                // unregisterListener is a binder call — keep it off the
+                // main thread too (shutdown must never stall either).
+                new System.Threading.Thread(() =>
+                {
+                    foreach (SensorListener l in ls)
+                    {
+                        try { m.Call("unregisterListener", l); }
+                        catch (Exception) { /* listener already gone */ }
+                    }
+                }) { IsBackground = true }.Start();
             }
-            _manager = null;
-            _listener = null;
-            _activity = null;
 #endif
             _rv.Present = _gameRv.Present = _accel.Present = _mag.Present = _gyro.Present = false;
         }
 
         /// <summary>Display rotation 0–3 (portrait, landscape-left,
-        /// upside-down, landscape-right). Editor/unknown → 0.</summary>
-        public int DisplayRotation
-        {
-            get
-            {
-#if UNITY_ANDROID && !UNITY_EDITOR
-                try
-                {
-                    if (_activity == null) return 0;
-                    var wm = _activity.Call<AndroidJavaObject>("getSystemService", "window");
-                    var disp = wm.Call<AndroidJavaObject>("getDefaultDisplay");
-                    return disp.Call<int>("getRotation");
-                }
-                catch (Exception) { return 0; }
-#else
-                return 0;
-#endif
-            }
-        }
+        /// upside-down, landscape-right). Captured once at bridge start —
+        /// the app is portrait-locked so it cannot change mid-session;
+        /// cached so consumers never hit JNI per tick. Editor → 0.</summary>
+        public int DisplayRotation => _displayRotation;
 
         /// <summary>Simulated stream: upright portrait pose, slowly
         /// rotating azimuth — same shape of data the hardware emits,
@@ -209,19 +196,78 @@ namespace OMK.Orientation
         }
 
 #if UNITY_ANDROID && !UNITY_EDITOR
-        void EnumerateSensors()
+        /// <summary>All JNI acquisition — runs on a dedicated background
+        /// thread. If the vendor sensor HAL wedges on a binder call, the
+        /// game still boots and runs on the Unity-compass fallback.</summary>
+        void WorkerStart()
         {
-            _reportedTypes.Clear();
+            try
+            {
+                var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity");
+                var manager = activity.Call<AndroidJavaObject>("getSystemService", "sensor");
+                if (manager == null) return;
+
+                // Events must land on a Looper thread — hand each listener
+                // registration an explicit main-Looper Handler so delivery
+                // is on the main thread no matter where we register.
+                var looper = new AndroidJavaClass("android.os.Looper")
+                    .CallStatic<AndroidJavaObject>("getMainLooper");
+                var handler = new AndroidJavaObject("android.os.Handler", looper);
+
+                EnumerateSensors(manager);
+                CacheDisplayRotation(activity);
+
+                var listeners = new List<SensorListener>(5);
+                bool rv = Register(manager, listeners, handler, TYPE_ROTATION_VECTOR);
+                bool gv = Register(manager, listeners, handler, TYPE_GAME_ROTATION_VECTOR);
+                bool ac = Register(manager, listeners, handler, TYPE_ACCELEROMETER);
+                bool mg = Register(manager, listeners, handler, TYPE_MAGNETIC_FIELD);
+                bool gy = Register(manager, listeners, handler, TYPE_GYROSCOPE);
+
+                lock (_lock)
+                {
+                    _rv.Present = rv; _gameRv.Present = gv;
+                    _accel.Present = ac; _mag.Present = mg; _gyro.Present = gy;
+                    _manager = manager; _listeners = listeners;
+                }
+                _running = true;
+                Debug.Log("[Orientation] Sensor bridge live — inventory: " +
+                    (_reportedNames.Length > 0 ? _reportedNames : "unknown"));
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[Orientation] SensorManager bridge failed: " + e.Message);
+            }
+        }
+
+        void CacheDisplayRotation(AndroidJavaObject activity)
+        {
+            try
+            {
+                var wm = activity.Call<AndroidJavaObject>("getSystemService", "window");
+                var disp = wm.Call<AndroidJavaObject>("getDefaultDisplay");
+                _displayRotation = disp.Call<int>("getRotation");
+            }
+            catch (Exception) { _displayRotation = 0; }
+        }
+
+        void EnumerateSensors(AndroidJavaObject manager)
+        {
+            var types = new List<int>();
             var names = new System.Text.StringBuilder();
             try
             {
-                var list = _manager.Call<AndroidJavaObject>("getSensorList", -1);
+                var list = manager.Call<AndroidJavaObject>("getSensorList", -1);
                 int n = list.Call<int>("size");
+                // Paranoid bound: a corrupt HAL reporting a garbage size
+                // must not spin JNI calls forever.
+                n = Mathf.Min(n, 64);
                 for (int i = 0; i < n; i++)
                 {
                     var s = list.Call<AndroidJavaObject>("get", i);
                     int t = s.Call<int>("getType");
-                    _reportedTypes.Add(t);
+                    types.Add(t);
                     if (names.Length > 0) names.Append(", ");
                     names.Append(t).Append(':').Append(s.Call<string>("getName"));
                 }
@@ -230,15 +276,28 @@ namespace OMK.Orientation
             {
                 names.Append("enum failed: ").Append(e.Message);
             }
+            _reportedTypes = types;
             _reportedNames = names.ToString();
         }
 
-        bool Register(int type)
+        bool Register(AndroidJavaObject manager, List<SensorListener> listeners,
+            AndroidJavaObject handler, int type)
         {
-            var sensor = _manager.Call<AndroidJavaObject>("getDefaultSensor", type);
-            if (sensor == null) return false;
-            return _manager.Call<bool>("registerListener",
-                _listener, sensor, SENSOR_DELAY_GAME);
+            try
+            {
+                var sensor = manager.Call<AndroidJavaObject>("getDefaultSensor", type);
+                if (sensor == null) return false;
+                var listener = new SensorListener(this, type);
+                if (!manager.Call<bool>("registerListener",
+                        listener, sensor, SENSOR_DELAY_GAME, handler))
+                    return false;
+                listeners.Add(listener);
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;   // one missing/failed sensor never blocks the rest
+            }
         }
 
         void OnValues(int type, float[] v)
