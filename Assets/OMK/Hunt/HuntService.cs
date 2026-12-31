@@ -18,6 +18,7 @@ namespace OMK.Hunt
         const string RemoteSettingsStorageKey = "omk.hunt.remoteSettings";
         const float WorldAnchorTimeoutSeconds = 15f;
         const float WorldAnchorAccuracyMeters = 60f;
+        const double ReprojectMinJumpMeters = 25.0;
 
         ISpatialProvider _spatial;
         IStorageService _storage;
@@ -126,6 +127,23 @@ namespace OMK.Hunt
                 return;
             }
             if (!_hadVirtualFix)
+                return;
+
+            // Only a real relocation re-projects. A marginal fix used to
+            // flap in/out and translate the whole sector by its jitter
+            // delta every cycle — objects random-walked off their anchor
+            // ("the treasure keeps shifting"). Small deltas mean the two
+            // frames already coincide: disarm without moving anything.
+            // Bad accuracy keeps the flag armed until a trustworthy fix
+            // lands, so the eventual correction still applies.
+            double jump = ProximityCalculator.HaversineDistanceMeters(
+                _lastVirtualPos, snap.Position);
+            if (jump < ReprojectMinJumpMeters)
+            {
+                _hadVirtualFix = false;
+                return;
+            }
+            if (snap.HorizontalAccuracyMeters > WorldAnchorAccuracyMeters)
                 return;
             _hadVirtualFix = false;
             ReprojectObjects(_engine != null ? _engine.Objects : null, _lastVirtualPos, snap.Position);

@@ -31,6 +31,13 @@ namespace OMK.Perception
         const float StepLengthMeters = 0.72f;      // average walking pace
         const float StepRefractory = 0.30f;        // seconds between steps
         const float StepThreshold = 0.30f;         // dynamic accel m/s² per step
+        // Live-fix accuracy hysteresis (meters): a ±60m indoor "fix"
+        // wanders the player position sample to sample — swimming every
+        // bearing, sliding every marker, re-arming sector reprojection
+        // on each flap. Only a decent fix owns the position; entering
+        // needs ≤25m, dropping out >45m so borderline fixes don't flap.
+        const float LiveFixEnterAccuracyMeters = 25f;
+        const float LiveFixExitAccuracyMeters = 45f;
 
         IGpsService _gps;
         IGyroscopeService _gyro;
@@ -130,7 +137,13 @@ namespace OMK.Perception
         /// </summary>
         void UpdateSmoothPosition(float dt)
         {
-            if (!_liveFix || _gps == null || !_gps.Current.IsValid)
+            // Smooth on every FRESH fix (not only while live) so the
+            // estimate stays warm through bad-accuracy stretches — a
+            // recovering fix continues from current truth, not a stale
+            // point that then snaps.
+            if (_gps == null || _gps.Status != GpsStatus.Running
+                || !_gps.Current.IsValid
+                || _gps.SecondsSinceLastFix > _config.gpsStaleFixSeconds)
                 return;
             if (!_hasSmoothPos
                 || GeoMath.DistanceMeters(_smoothedPos, _gps.Current) > 30.0)
@@ -185,16 +198,19 @@ namespace OMK.Perception
 
         void BuildSnapshot()
         {
-            bool fix = _gps != null
+            bool fresh = _gps != null
                 && _gps.Status == GpsStatus.Running
                 && _gps.Current.IsValid
                 && _gps.SecondsSinceLastFix <= _config.gpsStaleFixSeconds;
+            float acc = _gps != null ? _gps.AccuracyMeters : float.MaxValue;
+            bool fix = fresh
+                && acc <= (_liveFix ? LiveFixExitAccuracyMeters : LiveFixEnterAccuracyMeters);
 
             // Dead-reckoning continues from the last smoothed position —
             // without this a dropped fix teleports the player back to the
-            // sector anchor.
+            // sector anchor. A stale/smoothed-less fix still seeds live.
             GeoCoordinate live = _hasSmoothPos ? _smoothedPos
-                : (_gps != null ? _gps.Current : _virtualPos);
+                : (fresh ? _gps.Current : _virtualPos);
             if (fix)
                 _virtualPos = live;
             _liveFix = fix;

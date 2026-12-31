@@ -231,12 +231,25 @@ namespace OMK.App
                     _charLib.Prefetch(CharacterCatalog.All[i]);
             }
         }
-        public void OnHidden() { _camera?.StopCameraFeed(); _markers?.Clear(); _world3d?.Clear(); }
+        // Leaving the hunt view pauses the session — engine stops
+        // evaluating discovery and firing reveals on whatever screen
+        // the player lands on. Back used to look like "camera off but
+        // still searching"; resuming is self-healing in Tick, which also
+        // covers app foreground after OnApplicationPause's PauseHunt.
+        public void OnHidden()
+        {
+            _camera?.StopCameraFeed();
+            _markers?.Clear();
+            _world3d?.Clear();
+            _hunt?.PauseHunt();
+        }
 
         public void Tick(float deltaTime)
         {
             _anim += deltaTime;
             _charLib.Tick();
+            if (_hunt != null && _hunt.State == HuntState.Paused)
+                _hunt.ResumeHunt();
 
             HuntObjectView? target = PickTarget();
             SpatialSnapshot snap = _spatial != null ? _spatial.Snapshot : default;
