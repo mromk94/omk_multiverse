@@ -206,6 +206,12 @@ namespace OMK.Perception
             // and the pedometer actually need; equal to the old top-edge
             // compass heading at the upright portrait pose, correct at
             // every other pose where the old convention degenerated.
+            // Attitude/pitch gate on Source, not OrientationValid: the
+            // provider holds the last smoothed attitude through sensor
+            // stalls (batching is endemic on low-end HALs) — gating on
+            // "fresh this tick" snapped markers to a north-facing pose
+            // every time the sensor stream hiccuped.
+            bool orientKnown = o.Source != OrientationSource.None;
             _snapshot = new SpatialSnapshot(
                 timestamp: Time.time,
                 position: fix ? live : _virtualPos,
@@ -214,12 +220,12 @@ namespace OMK.Perception
                 secondsSinceFix: fix ? _gps.SecondsSinceLastFix : 0f,
                 headingTrueDegrees: o.HeadingValid ? o.CameraAzimuthDeg : 0f,
                 headingValid: o.HeadingValid,
-                deviceAttitude: o.OrientationValid ? o.Attitude : Quaternion.identity,
+                deviceAttitude: orientKnown ? o.Attitude : Quaternion.identity,
                 rotationRate: gyroUp ? _gyro.RotationRate : Vector3.zero,
                 gyroscopeActive: gyroUp,
                 cameraFeedActive: _camera != null && _camera.IsFeedRunning,
                 isVirtualFix: !fix,
-                cameraPitchDegrees: o.OrientationValid ? o.CameraPitchDeg : 0f,
+                cameraPitchDegrees: orientKnown ? o.CameraPitchDeg : 0f,
                 headingConfidence01: _orient != null ? o.HeadingConfidence01 : -1f,
                 orientationSource: (int)o.Source,
                 cameraRollDegrees: o.CameraRollDeg,

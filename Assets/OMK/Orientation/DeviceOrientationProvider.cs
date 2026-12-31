@@ -34,7 +34,7 @@ namespace OMK.Orientation
         const float StaleSeconds = 0.7f;    // sensor sample freshness window
         const float DeadSeconds = 2.5f;     // after this the reading is "lost"
         const float SmoothTau = 0.22f;      // quaternion smoothing timebase (s)
-        const float RateTau = 0.35f;        // yaw-rate EMA timebase (s)
+        const float YawWindowSec = 0.45f;   // yaw-rate measurement window (s)
         const float AnchorMinConf = 0.35f;  // compass conf needed to re-anchor game-RV
         const float CompassFrozenSec = 3f;  // unchanged heading → frozen-sensor suspicion
 
@@ -46,7 +46,8 @@ namespace OMK.Orientation
         Quaternion _sm = Quaternion.identity;   // smoothed unity-space attitude
         bool _hasSmoothed;
         float _yawRate;
-        float _prevYaw;
+        float _yawMark;
+        float _yawMarkT = -10f;
         float _gameAnchor;                      // north offset for game-RV yaw
         bool _hasGameAnchor;
         long _lastValidTicks;
@@ -145,7 +146,8 @@ namespace OMK.Orientation
             {
                 _sm = qT;
                 _hasSmoothed = true;
-                _prevYaw = ExtractCamAz(_sm);
+                _yawMark = ExtractCamAz(_sm);
+                _yawMarkT = Time.time;
             }
             else if (fresh)
             {
@@ -168,10 +170,18 @@ namespace OMK.Orientation
             float devPitch = Mathf.Asin(Mathf.Clamp(top.y, -1f, 1f)) * Mathf.Rad2Deg;
             float devRoll = Mathf.Asin(Mathf.Clamp(right.y, -1f, 1f)) * Mathf.Rad2Deg;
 
-            float dy = Mathf.DeltaAngle(_prevYaw, camAz);
-            _yawRate = Mathf.Lerp(_yawRate, dt > 0f ? dy / dt : 0f,
-                dt > 0f ? 1f - Mathf.Exp(-dt / RateTau) : 1f);
-            _prevYaw = camAz;
+            // Windowed yaw rate — magnetometer yaw noise is zero-mean, so
+            // over ~0.45s it cancels while a sustained turn persists. A
+            // per-tick derivative read jitter as hundreds of deg/s and
+            // permanently tripped the pedometer's turn gate.
+            float span = Time.time - _yawMarkT;
+            if (span >= YawWindowSec)
+            {
+                float rate = Mathf.DeltaAngle(_yawMark, camAz) / span;
+                _yawRate = Mathf.Lerp(_yawRate, rate, 0.6f);
+                _yawMark = camAz;
+                _yawMarkT = Time.time;
+            }
 
             Orientation = new OrientationReading(
                 attitude: _sm,
