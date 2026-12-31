@@ -27,9 +27,19 @@ namespace OMK.Camera
     /// </summary>
     internal sealed class CameraLifecycleManager
     {
+        /// <summary>A texture whose native stop is running on a worker
+        /// thread; the main thread destroys it once the stop lands.</summary>
+        sealed class PendingStop
+        {
+            public WebCamTexture Tex;
+            public volatile bool Stopped;
+        }
+
         WebCamTexture _texture;
         OMKConfiguration _config;
         float _startElapsed;
+        readonly System.Collections.Generic.List<PendingStop> _pending =
+            new System.Collections.Generic.List<PendingStop>(4);
 
         public CameraFeedPhase Phase { get; private set; } = CameraFeedPhase.Idle;
         public CameraFeedFailure Failure { get; private set; } = CameraFeedFailure.None;
@@ -66,6 +76,15 @@ namespace OMK.Camera
         /// <summary>Polls async startup; transitions Starting → Running or Failed.</summary>
         public void Tick(float deltaTime)
         {
+            // Retire textures whose worker-thread stop has landed.
+            for (int i = _pending.Count - 1; i >= 0; i--)
+            {
+                if (!_pending[i].Stopped)
+                    continue;
+                Object.Destroy(_pending[i].Tex);
+                _pending.RemoveAt(i);
+            }
+
             if (Phase != CameraFeedPhase.Starting || _texture == null)
                 return;
 
@@ -93,28 +112,47 @@ namespace OMK.Camera
         /// <summary>Stops the feed for an app interruption but keeps identity for resume.</summary>
         public void Suspend()
         {
-            if (_texture != null && _texture.isPlaying)
-                _texture.Stop();
-            Phase = CameraFeedPhase.Idle;
+            StopAsync();
         }
 
         /// <summary>Stops the feed and destroys the texture.</summary>
         public void Stop()
         {
-            Release();
+            StopAsync();
+        }
+
+        /// <summary>
+        /// Hands the texture to a pending-stop queue and returns instantly.
+        /// WebCamTexture.Stop() joins the native capture thread — on slow or
+        /// wedged camera HALs it stalls the caller indefinitely, which used
+        /// to freeze the hunt-screen back navigation mid-OnHidden (camera
+        /// dead, screen still shown, app trapped). The stop runs on a
+        /// worker; the main thread destroys the texture in Tick once the
+        /// worker reports back. The texture reference is dropped here so a
+        /// following Start() can open a fresh feed immediately.
+        /// </summary>
+        void StopAsync()
+        {
             Phase = CameraFeedPhase.Idle;
+            WebCamTexture t = _texture;
+            _texture = null;
+            DeviceName = null;
+            if (t == null)
+                return;
+
+            var p = new PendingStop { Tex = t };
+            _pending.Add(p);
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try { t.Stop(); }
+                catch (System.Exception) { }
+                p.Stopped = true;
+            });
         }
 
         void Release()
         {
-            if (_texture != null)
-            {
-                if (_texture.isPlaying)
-                    _texture.Stop();
-                Object.Destroy(_texture);
-                _texture = null;
-            }
-            DeviceName = null;
+            StopAsync();
         }
 
         static string PickDevice()

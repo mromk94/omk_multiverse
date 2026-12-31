@@ -31,6 +31,7 @@ namespace OMK.Perception
         const float StepLengthMeters = 0.72f;      // average walking pace
         const float StepRefractory = 0.30f;        // seconds between steps
         const float StepThreshold = 0.30f;         // dynamic accel m/s² per step
+        const float TurnSettleSeconds = 0.45f;     // heading must hold still before steps credit
         // Live-fix accuracy hysteresis (meters): a ±60m indoor "fix"
         // wanders the player position sample to sample — swimming every
         // bearing, sliding every marker, re-arming sector reprojection
@@ -61,6 +62,7 @@ namespace OMK.Perception
         Vector3 _gravity = new Vector3(0f, -9.81f, 0f);
         bool _gravityPrimed;
         float _lastStepTime = -1f;
+        float _lastTurnTime = -1f;
 
         public string ServiceName => "SpatialProvider";
         public int InitPriority => 80;
@@ -177,14 +179,22 @@ namespace OMK.Perception
             if (_liveFix || !o.HeadingValid)
                 return;
 
-            // Turning in place is not walking: the orientation provider's
-            // smoothed yaw rate plus any raw gyro spin gate the step count.
+            // Turning in place is not walking: steps are credited along
+            // CAMERA azimuth, so ungated pan-noise marches the position in
+            // whatever direction the player turns — the target then
+            // literally "moves when the camera moves". Two layers gate it:
+            // instantaneous yaw rate (pan detection, incl. gyro spin) and
+            // a settle window — the accel spike from stopping a pan must
+            // not become a step either.
             float gmag = _gravity.magnitude;
-            bool turning = Mathf.Abs(o.YawRateDegPerSec) > 90f;
+            bool spinning = Mathf.Abs(o.YawRateDegPerSec) > 50f;
             if (_gyro != null && _gyro.IsAvailable && gmag > 0.5f)
-                turning |= Mathf.Abs(Vector3.Dot(
+                spinning |= Mathf.Abs(Vector3.Dot(
                     _gyro.RotationRate, _gravity / gmag)) > 1.6f;
-            if (turning || Mathf.Abs(accel.magnitude - 9.81f) > 2.2f)
+            if (spinning)
+                _lastTurnTime = Time.time;
+            if (spinning || Time.time - _lastTurnTime < TurnSettleSeconds
+                || Mathf.Abs(accel.magnitude - 9.81f) > 2.2f)
                 return;
 
             float dyn = (accel - _gravity).magnitude;

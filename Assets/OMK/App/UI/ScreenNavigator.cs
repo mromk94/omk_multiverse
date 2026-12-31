@@ -72,7 +72,7 @@ namespace OMK.App
             HideBase(previous);
             Current = id;
             _ui.ShowScreen(id);
-            next.OnShown();
+            SafeLifecycle(next, next.OnShown, "OnShown");
             ScreenChanged?.Invoke(id);
         }
 
@@ -90,7 +90,7 @@ namespace OMK.App
             Current = target;
             _ui.ShowScreen(target);
             if (_screens.TryGetValue(target, out IScreen screen))
-                screen.OnShown();
+                SafeLifecycle(screen, screen.OnShown, "OnShown");
             ScreenChanged?.Invoke(target);
         }
 
@@ -125,7 +125,7 @@ namespace OMK.App
                 Current = _homeId;
                 _ui.ShowScreen(_homeId);
                 if (_screens.TryGetValue(_homeId, out IScreen screen))
-                    screen.OnShown();
+                    SafeLifecycle(screen, screen.OnShown, "OnShown");
                 ScreenChanged?.Invoke(_homeId);
             }
         }
@@ -136,15 +136,15 @@ namespace OMK.App
             if (!_modals.Add(id) || !_screens.TryGetValue(id, out IScreen screen))
                 return;
             _ui.ShowScreen(id);
-            screen.OnShown();
+            SafeLifecycle(screen, screen.OnShown, "OnShown");
         }
 
         public void HideModal(string id)
         {
             if (!_modals.Remove(id) || !_screens.TryGetValue(id, out IScreen screen))
                 return;
-            screen.OnHidden();
             _ui.HideScreen(id);
+            SafeLifecycle(screen, screen.OnHidden, "OnHidden");
         }
 
         public bool IsModalOpen(string id) => _modals.Contains(id);
@@ -164,9 +164,22 @@ namespace OMK.App
         {
             if (id == null)
                 return;
-            if (_screens.TryGetValue(id, out IScreen screen))
-                screen.OnHidden();
+            // Hide FIRST: screen cleanup must never gate navigation — a
+            // throwing or stalling OnHidden (e.g. a wedged camera HAL)
+            // previously left the dying screen visible and the user
+            // trapped on it, with every back press failing identically.
             _ui.HideScreen(id);
+            if (_screens.TryGetValue(id, out IScreen screen))
+                SafeLifecycle(screen, screen.OnHidden, "OnHidden");
+        }
+
+        void SafeLifecycle(IScreen screen, Action call, string what)
+        {
+            try { call(); }
+            catch (Exception e)
+            {
+                OMK.Core.OMKLog.Error("Nav", what + " threw on '" + screen.Id + "': " + e.Message);
+            }
         }
     }
 }

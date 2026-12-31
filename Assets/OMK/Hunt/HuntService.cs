@@ -210,7 +210,14 @@ namespace OMK.Hunt
         public HuntObject DeployObject(string displayName, int rewardPoints, string tier, string lore,
             double bearingDeg, double distanceMeters)
         {
-            if (_engine == null || _engine.State != HuntState.Active || _spatial == null)
+            if (_engine == null || _spatial == null)
+                return null;
+            // Deploy is an explicit "I'm hunting" action — the session
+            // auto-pauses whenever the camera screen is left, so a relic
+            // deployed from the Field Guide must wake it, not fail.
+            if (_engine.State == HuntState.Paused)
+                _engine.Resume();
+            if (_engine.State != HuntState.Active)
                 return null;
             SpatialSnapshot snap = _spatial.Snapshot;
             // Deploy is a practice tool — it must work even without a live
