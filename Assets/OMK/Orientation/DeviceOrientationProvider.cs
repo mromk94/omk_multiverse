@@ -14,12 +14,14 @@ namespace OMK.Orientation
     ///
     /// Source priority (best FRESH source wins each tick):
     ///   1. TYPE_ROTATION_VECTOR      — accel+mag+gyro fused, north-true
-    ///   2. TYPE_GAME_ROTATION_VECTOR — gyro-fused; yaw is relative, so it
+    ///   2. TYPE_GEOMAGNETIC_ROTATION_VECTOR — accel+mag fused, north-true;
+    ///      the fused source on gyro-less devices
+    ///   3. TYPE_GAME_ROTATION_VECTOR — gyro-fused; yaw is relative, so it
     ///      is re-anchored to the compass whenever a north reference is
     ///      confident enough (pitch/roll stay absolute)
-    ///   3. TYPE_ACCELEROMETER + TYPE_MAGNETIC_FIELD fusion (AOSP matrix)
-    ///   4. Unity Input.compass azimuth + accelerometer gravity
-    ///   5. Editor-simulated stream
+    ///   4. TYPE_ACCELEROMETER + TYPE_MAGNETIC_FIELD fusion (AOSP matrix)
+    ///   5. Unity Input.compass azimuth + accelerometer gravity
+    ///   6. Editor-simulated stream
     ///
     /// No fake gyroscope: missing sensors degrade to the next source;
     /// nothing is fabricated. Angular rate is never integrated without a
@@ -101,6 +103,7 @@ namespace OMK.Orientation
 
             if (TryRotationVector(ref conf, ref magErr))
                 src = _bridge.IsSimulating ? OrientationSource.Simulated : OrientationSource.RotationVector;
+            else if (TryGeoRotationVector(ref conf, ref magErr)) src = OrientationSource.GeoRotationVector;
             else if (TryGameRotationVector(ref conf, ref magErr)) src = OrientationSource.GameRotationVector;
             else if (TryAccelMagFusion(ref conf, ref magErr)) src = OrientationSource.AccelMagFusion;
             else if (TryUnityCompass(ref conf, ref magErr)) src = OrientationSource.UnityCompass;
@@ -215,6 +218,26 @@ namespace OMK.Orientation
             OrientationFusion.RemapAxes(_r, xa, ya, _r);
             conf = AccuracyScale(rd.Accuracy, 0.9f);
             if (rd.Values.Length >= 5)           // values[4] = heading error, rad
+            {
+                magErr = rd.Values[4] * Mathf.Rad2Deg;
+                conf *= 1f / (1f + magErr / 25f);
+            }
+            return true;
+        }
+
+        /// <summary>TYPE_GEOMAGNETIC_ROTATION_VECTOR — same payload shape
+        /// as RV (xyzw + optional heading error) but fused from accel+mag
+        /// alone. North-true like RV, available where gyro sources are not.</summary>
+        bool TryGeoRotationVector(ref float conf, ref float magErr)
+        {
+            var rd = _bridge.GeoRv;
+            if (!rd.Present || rd.Values == null || rd.Values.Length < 3 || IsStale(rd.UtcTicks))
+                return false;
+            OrientationFusion.RotationVectorToMatrix(rd.Values, _r);
+            OrientationFusion.DisplayRemapAxes(_bridge.DisplayRotation, out int xa, out int ya);
+            OrientationFusion.RemapAxes(_r, xa, ya, _r);
+            conf = AccuracyScale(rd.Accuracy, 0.8f);
+            if (rd.Values.Length >= 5)
             {
                 magErr = rd.Values[4] * Mathf.Rad2Deg;
                 conf *= 1f / (1f + magErr / 25f);

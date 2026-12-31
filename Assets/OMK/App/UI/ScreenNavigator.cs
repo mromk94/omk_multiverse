@@ -49,6 +49,12 @@ namespace OMK.App
         /// <summary>Storyline picked on the Legacy screen — read by the detail screen.</summary>
         public string SelectedStorylineId;
 
+        /// <summary>When set, Back/HandleBack from this screen goes
+        /// straight home instead of walking the stack (the camera hunt
+        /// screen exits to the main page, not into a buried middle of
+        /// the flow). Registered by the screen itself.</summary>
+        public string HomeOnBackId;
+
         /// <summary>Fired when the current base screen changes (screenId).</summary>
         public event Action<string> ScreenChanged;
 
@@ -104,6 +110,11 @@ namespace OMK.App
             if (_modals.Count > 0)
             {
                 foreach (string id in _modals) { HideModal(id); break; }
+                return true;
+            }
+            if (Current == HomeOnBackId && Current != _homeId)
+            {
+                GoHome();
                 return true;
             }
             if (_stack.Count > 0 || Current != _homeId)

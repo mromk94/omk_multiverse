@@ -33,6 +33,7 @@ namespace OMK.Orientation
         public const int TYPE_GYROSCOPE = 4;
         public const int TYPE_ROTATION_VECTOR = 11;
         public const int TYPE_GAME_ROTATION_VECTOR = 15;
+        public const int TYPE_GEOMAGNETIC_ROTATION_VECTOR = 20;
         // android.hardware.SensorManager accuracy statuses
         public const int ACC_UNRELIABLE = 0;
         public const int ACC_LOW = 1;
@@ -53,7 +54,7 @@ namespace OMK.Orientation
         }
 
         readonly object _lock = new object();
-        Reading _rv, _gameRv, _accel, _mag, _gyro;
+        Reading _rv, _gameRv, _geoRv, _accel, _mag, _gyro;
         volatile bool _running;
         volatile bool _started;
         bool _simulating;
@@ -107,6 +108,9 @@ namespace OMK.Orientation
         /// heading-accuracy element). Present=false until hardware answers.</summary>
         public Reading Rv { get { lock (_lock) return _rv; } }
         public Reading GameRv { get { lock (_lock) return _gameRv; } }
+        /// <summary>Geomagnetic rotation vector — accel+mag fused, north-
+        /// referenced; present on gyro-less devices where RV/GameRV are not.</summary>
+        public Reading GeoRv { get { lock (_lock) return _geoRv; } }
         /// <summary>Proper acceleration (up at rest) — negate for gravity.</summary>
         public Reading Accel { get { lock (_lock) return _accel; } }
         public Reading Mag { get { lock (_lock) return _mag; } }
@@ -165,7 +169,7 @@ namespace OMK.Orientation
                 }) { IsBackground = true }.Start();
             }
 #endif
-            _rv.Present = _gameRv.Present = _accel.Present = _mag.Present = _gyro.Present = false;
+            _rv.Present = _gameRv.Present = _geoRv.Present = _accel.Present = _mag.Present = _gyro.Present = false;
         }
 
         /// <summary>Display rotation 0–3 (portrait, landscape-left,
@@ -220,6 +224,7 @@ namespace OMK.Orientation
 
                 var listeners = new List<SensorListener>(5);
                 bool rv = Register(manager, listeners, handler, TYPE_ROTATION_VECTOR);
+                bool geo = Register(manager, listeners, handler, TYPE_GEOMAGNETIC_ROTATION_VECTOR);
                 bool gv = Register(manager, listeners, handler, TYPE_GAME_ROTATION_VECTOR);
                 bool ac = Register(manager, listeners, handler, TYPE_ACCELEROMETER);
                 bool mg = Register(manager, listeners, handler, TYPE_MAGNETIC_FIELD);
@@ -227,7 +232,7 @@ namespace OMK.Orientation
 
                 lock (_lock)
                 {
-                    _rv.Present = rv; _gameRv.Present = gv;
+                    _rv.Present = rv; _gameRv.Present = gv; _geoRv.Present = geo;
                     _accel.Present = ac; _mag.Present = mg; _gyro.Present = gy;
                     _manager = manager; _listeners = listeners;
                 }
@@ -308,6 +313,7 @@ namespace OMK.Orientation
                 switch (type)
                 {
                     case TYPE_ROTATION_VECTOR:      _rv.Values = v; _rv.UtcTicks = now; break;
+                    case TYPE_GEOMAGNETIC_ROTATION_VECTOR: _geoRv.Values = v; _geoRv.UtcTicks = now; break;
                     case TYPE_GAME_ROTATION_VECTOR: _gameRv.Values = v; _gameRv.UtcTicks = now; break;
                     case TYPE_ACCELEROMETER:        _accel.Values = v; _accel.UtcTicks = now; break;
                     case TYPE_MAGNETIC_FIELD:       _mag.Values = v; _mag.UtcTicks = now; break;
@@ -323,6 +329,7 @@ namespace OMK.Orientation
                 switch (type)
                 {
                     case TYPE_ROTATION_VECTOR:      _rv.Accuracy = accuracy; break;
+                    case TYPE_GEOMAGNETIC_ROTATION_VECTOR: _geoRv.Accuracy = accuracy; break;
                     case TYPE_GAME_ROTATION_VECTOR: _gameRv.Accuracy = accuracy; break;
                     case TYPE_ACCELEROMETER:        _accel.Accuracy = accuracy; break;
                     case TYPE_MAGNETIC_FIELD:       _mag.Accuracy = accuracy; break;

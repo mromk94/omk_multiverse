@@ -39,7 +39,7 @@ namespace OMK.App
             backImg.color = new Color(1f, 1f, 1f, 0.06f);
             var back = backRect.gameObject.AddComponent<Button>();
             back.targetGraphic = backImg;
-            back.onClick.AddListener(() => nav?.Back());
+            back.onClick.AddListener(() => nav?.HandleBack());
             var bl = OMKTheme.Text(backRect, "L", "<", OMKTheme.Body,
                 TextAlignmentOptions.Center, SpatialHud.White, FontStyles.Bold);
             OMKTheme.StretchFill(bl.rectTransform);

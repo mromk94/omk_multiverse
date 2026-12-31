@@ -113,6 +113,10 @@ namespace OMK.App
             _hunt = hunt;
             _spatial = spatial;
             _nav = nav;
+            // Back (status-bar chevron or OS back) exits the hunt view to
+            // the main page — never walks the stack into the Field Guide
+            // mid-flow, and can never fall through to Application.Quit.
+            nav.HomeOnBackId = ScreenId;
             _camera = camera;
             _gps = gps as GpsService;
             RectTransform screen = ui.RegisterScreen(ScreenId);

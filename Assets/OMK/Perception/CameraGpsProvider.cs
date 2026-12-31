@@ -32,6 +32,9 @@ namespace OMK.Perception
         const float StepRefractory = 0.30f;        // seconds between steps
         const float StepThreshold = 0.30f;         // dynamic accel m/s² per step
         const float TurnSettleSeconds = 0.45f;     // heading must hold still before steps credit
+        const float TurnSpinDegPerSec = 50f;       // windowed yaw rate = turning
+        const float TurnBudgetDeg = 15f;           // heading excursion budget (deg)
+        const float TurnBudgetLeakDegPerSec = 10f; // excursion decay for a steady gait
         // Live-fix accuracy hysteresis (meters): a ±60m indoor "fix"
         // wanders the player position sample to sample — swimming every
         // bearing, sliding every marker, re-arming sector reprojection
@@ -63,6 +66,8 @@ namespace OMK.Perception
         bool _gravityPrimed;
         float _lastStepTime = -1f;
         float _lastTurnTime = -1f;
+        float _prevAzimuth = float.NaN;
+        float _turnAccum;
 
         public string ServiceName => "SpatialProvider";
         public int InitPriority => 80;
@@ -126,7 +131,7 @@ namespace OMK.Perception
             _gravity = Vector3.Lerp(_gravity, accel, 1f - Mathf.Exp(-dt * 1.2f));
 
             UpdateSmoothPosition(dt);
-            UpdateDeadReckoning(accel);
+            UpdateDeadReckoning(accel, dt);
         }
 
         /// <summary>
@@ -173,24 +178,37 @@ namespace OMK.Perception
         ///   · fast rotation → turning in place is not walking
         ///   · |accel| ≉ 1g  → spin/shake dynamics, not a gait
         /// </summary>
-        void UpdateDeadReckoning(Vector3 accel)
+        void UpdateDeadReckoning(Vector3 accel, float dt)
         {
             var o = _orient != null ? _orient.Orientation : OrientationReading.None;
             if (_liveFix || !o.HeadingValid)
+            {
+                _prevAzimuth = float.NaN;
                 return;
+            }
 
             // Turning in place is not walking: steps are credited along
             // CAMERA azimuth, so ungated pan-noise marches the position in
             // whatever direction the player turns — the target then
-            // literally "moves when the camera moves". Two layers gate it:
-            // instantaneous yaw rate (pan detection, incl. gyro spin) and
-            // a settle window — the accel spike from stopping a pan must
-            // not become a step either.
+            // literally "moves when the camera moves". Three layers gate
+            // it: the windowed yaw rate (fast pans + gyro spin), a leaky
+            // heading-excursion bucket (slow pans the rate window misses),
+            // and a settle window — the accel spike from stopping a pan
+            // must not become a step either.
             float gmag = _gravity.magnitude;
-            bool spinning = Mathf.Abs(o.YawRateDegPerSec) > 50f;
+            bool spinning = Mathf.Abs(o.YawRateDegPerSec) > TurnSpinDegPerSec;
             if (_gyro != null && _gyro.IsAvailable && gmag > 0.5f)
                 spinning |= Mathf.Abs(Vector3.Dot(
                     _gyro.RotationRate, _gravity / gmag)) > 1.6f;
+
+            if (float.IsNaN(_prevAzimuth))
+                _prevAzimuth = o.CameraAzimuthDeg;
+            float dAz = Mathf.Abs(Mathf.DeltaAngle(_prevAzimuth, o.CameraAzimuthDeg));
+            _prevAzimuth = o.CameraAzimuthDeg;
+            _turnAccum = Mathf.Max(0f, _turnAccum + dAz - TurnBudgetLeakDegPerSec * dt);
+            if (_turnAccum > TurnBudgetDeg)
+                spinning = true;
+
             if (spinning)
                 _lastTurnTime = Time.time;
             if (spinning || Time.time - _lastTurnTime < TurnSettleSeconds

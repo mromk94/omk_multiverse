@@ -22,7 +22,11 @@ namespace OMK.Orientation
         /// <summary>Unity Input.compass azimuth + gravity attitude.</summary>
         UnityCompass = 4,
         /// <summary>Editor simulation stream.</summary>
-        Simulated = 5
+        Simulated = 5,
+        /// <summary>Android TYPE_GEOMAGNETIC_ROTATION_VECTOR — accel+mag
+        /// fused, north-referenced; the proper fused source on gyro-less
+        /// devices.</summary>
+        GeoRotationVector = 6
     }
 
     /// <summary>
