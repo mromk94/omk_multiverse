@@ -80,7 +80,8 @@ namespace OMK.App
                 _navigator.Register(new MainMenuScreen(ui, _navigator, hunt));
                 _navigator.Register(new WorldDiscoveryScreen(ui, _navigator, hunt));
                 _navigator.Register(new HuntRadarScreen(ui, _navigator, hunt, spatial));
-                _navigator.Register(new CameraHuntScreen(ui, _navigator, hunt, spatial, cam, _runtime.Config));
+                _runtime.Services.TryGet(out OMK.GPS.IGpsService gps);
+                _navigator.Register(new CameraHuntScreen(ui, _navigator, hunt, spatial, cam, _runtime.Config, gps));
                 _navigator.Register(new InventoryScreen(ui, _navigator, hunt));
                 _navigator.Register(new DeviceDiagnosticsScreen(ui, _runtime.Services, _runtime.Config, _navigator));
                 _navigator.Register(new PartyScreen(ui, _navigator, hunt, spatial));

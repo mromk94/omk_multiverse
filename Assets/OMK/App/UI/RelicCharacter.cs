@@ -1,3 +1,5 @@
+using System;
+using OMK.Core;
 using OMK.Hunt;
 using OMK.Spatial;
 using UnityEngine;
@@ -39,14 +41,46 @@ namespace OMK.App
         float _moodT;
         float _breath;
         bool _hasClips;
+        // Per-treasure reveal latch — survives proxy on/off (visibility is
+        // not gameplay state); cleared only by MarkNewDiscovery.
+        bool _revealed;
 
         /// <summary>True once the collect animation has finished.</summary>
         public bool Done { get; private set; }
         /// <summary>The profile this slot is currently bound to ("" = crystal).</summary>
         public string CharacterId => _model != null ? _profile.CharacterId : "";
 
+        // ── Diagnostics (SpatialDiagnosticOverlay) ──────────────
+        public string DiagMood => _mood.ToString();
+        public string DiagClip => _playingClip;
+        public bool DiagHasModel => _model != null;
+        public bool DiagModelActive => _model != null && _model.activeSelf;
+        public Vector3 DiagModelPos => _model != null ? _model.transform.position : transform.position;
+        Bounds _diagBounds;
+        public Bounds DiagBounds => _diagBounds;
+        public bool DiagRendererVisible()
+        {
+            if (_model == null) return false;
+            var rs = _model.GetComponentsInChildren<Renderer>(false);
+            for (int i = 0; i < rs.Length; i++)
+                if (rs[i].isVisible) return true;
+            return false;
+        }
+
         void OnDestroy() { if (_graph.IsValid()) _graph.Destroy(); }
-        void OnDisable() { Done = false; _mood = Mood.Idle; _moodT = 0f; _breath = 0f; }
+
+        // Visibility lifecycle is deliberately NOT gameplay lifecycle:
+        // World3DLayer deactivates proxies when their marker leaves the
+        // frustum, and that must not reset mood/reveal state (or every
+        // re-entry would replay the reveal pop + SFX). On re-enable we
+        // just re-issue the clip for the mood we were already in — the
+        // PlayableGraph held its state while disabled.
+        void OnEnable()
+        {
+            _playingClip = "";
+            if (_model != null && _hasClips)
+                PlayClip(ClipFor(_mood));
+        }
 
         /// <summary>
         /// Binds a profile and, when a model prefab is supplied, swaps the
@@ -62,6 +96,13 @@ namespace OMK.App
             _playingClip = "";
             if (_graph.IsValid()) _graph.Destroy();
             _animator = null;
+            // A model swap restarts the mood cycle (the next SetState
+            // re-promotes via _revealed) but never touches _revealed —
+            // attaching the real creature to an already-revealed treasure
+            // must not pop it again.
+            _mood = Mood.Idle;
+            _moodT = 0f;
+            Done = false;
 
             if (prefab == null) return;
 
@@ -83,6 +124,9 @@ namespace OMK.App
             _model.transform.localScale = Vector3.one * _fitScale;
             _model.transform.localPosition = new Vector3(
                 0f, profile.GroundOffset - b.min.y * _fitScale, 0f);
+            _diagBounds = new Bounds(
+                _model.transform.position + b.center * _fitScale,
+                b.size * _fitScale);
 
             _clips = clips;
             _animator = _model.GetComponentInChildren<Animator>();
@@ -97,6 +141,17 @@ namespace OMK.App
             }
         }
 
+        /// <summary>Marks the bound treasure as a fresh discovery — the
+        /// only path that re-arms the reveal. Called by World3DLayer when a
+        /// proxy slot changes hands to a new treasure, so the latch is
+        /// per-treasure-instance, not global.</summary>
+        public void MarkNewDiscovery()
+        {
+            _revealed = false;
+            _mood = Mood.Idle;
+            _moodT = 0f;
+        }
+
         /// <summary>Feed the treasure's live discovery state each frame.</summary>
         public void SetState(DiscoveryState s)
         {
@@ -104,7 +159,15 @@ namespace OMK.App
             {
                 case DiscoveryState.Discoverable:
                 case DiscoveryState.ClaimPending:
-                    if (_mood == Mood.Idle) Enter(Mood.Reveal);
+                    if (!_revealed)
+                    {
+                        _revealed = true;
+                        Enter(Mood.Reveal);
+                    }
+                    else if (_mood == Mood.Idle)
+                    {
+                        Enter(Mood.Interact);
+                    }
                     break;
                 case DiscoveryState.Collected:
                     if (_mood != Mood.Collect) Enter(Mood.Collect);
@@ -121,6 +184,11 @@ namespace OMK.App
                 case Mood.Reveal:
                     PlayClip(_profile.RevealClip);
                     OMKSound.Play(OMKSound.Sfx.Reveal, 0.7f);
+                    break;
+                case Mood.Interact:
+                    // B2: the interact clip must actually play — falls back
+                    // to idle inside PlayClip when the profile has none.
+                    PlayClip(ClipFor(Mood.Interact));
                     break;
                 case Mood.Collect:
                     PlayClip(_profile.CollectClip);
@@ -179,10 +247,23 @@ namespace OMK.App
 
         // ── Playables (no AnimatorController asset required) ──────
 
-        void PlayClip(string matcher)
+        void PlayClip(string want)
         {
-            if (!_hasClips || string.IsNullOrEmpty(matcher)) return;
-            AnimationClip clip = FindClip(matcher);
+            if (!_hasClips) return;
+            if (string.IsNullOrEmpty(want))
+                want = _profile.IdleClip;
+            AnimationClip clip = FindClip(want);
+            if (clip == null)
+            {
+                // Configured clip missing — warn once per call site and use
+                // a verified fallback instead of a silent substring guess.
+                OMKLog.Warning("Relic",
+                    "'" + _profile.CharacterId + "' clip '" + want
+                    + "' not found — falling back to idle");
+                clip = FindClip(_profile.IdleClip);
+                if (clip == null && _clips.Length > 0)
+                    clip = _clips[0];
+            }
             if (clip == null || clip.name == _playingClip) return;
             _playingClip = clip.name;
             var playable = AnimationClipPlayable.Create(_graph, clip);
@@ -190,13 +271,36 @@ namespace OMK.App
             output.SetSourcePlayable(playable);
         }
 
-        AnimationClip FindClip(string matcher)
+        /// <summary>Exact-name lookup — first the full imported name
+        /// ("AnimalArmature|Idle"), then the bare action name ("Idle")
+        /// for configs written without the armature prefix. No substring
+        /// matching: "jump" can no longer steal Gallop_Jump.</summary>
+        AnimationClip FindClip(string want)
         {
-            string m = matcher.ToLowerInvariant();
+            if (string.IsNullOrEmpty(want)) return null;
             for (int i = 0; i < _clips.Length; i++)
-                if (_clips[i].name.ToLowerInvariant().Contains(m))
+                if (string.Equals(_clips[i].name, want, StringComparison.OrdinalIgnoreCase))
                     return _clips[i];
+            for (int i = 0; i < _clips.Length; i++)
+            {
+                string n = _clips[i].name;
+                int pipe = n.LastIndexOf('|');
+                if (pipe >= 0 && string.Equals(n.Substring(pipe + 1), want,
+                        StringComparison.OrdinalIgnoreCase))
+                    return _clips[i];
+            }
             return null;
+        }
+
+        string ClipFor(Mood m)
+        {
+            switch (m)
+            {
+                case Mood.Reveal: return _profile.RevealClip;
+                case Mood.Interact: return _profile.InteractClip;
+                case Mood.Collect: return _profile.CollectClip;
+                default: return _profile.IdleClip;
+            }
         }
 
         /// <summary>World-space renderer bounds of the model — proxies sit

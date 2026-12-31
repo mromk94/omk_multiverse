@@ -30,6 +30,11 @@ namespace OMK.GPS
         GeoCoordinate _simPosition;
         float _simAccuracy;
         float _retryElapsed;
+        bool _hasAcceptedFix;
+        double _lastSeenTimestamp;
+        GeoCoordinate _rejectAnchor;
+        int _rejectCount;
+        GpsFixFilter.Settings _filter;
 
         public string ServiceName => "GPS";
         public int InitPriority => 40;
@@ -39,6 +44,21 @@ namespace OMK.GPS
         public float AccuracyMeters => _accuracy;
         public float SecondsSinceLastFix => _secondsSinceFix;
         public event Action<GpsStatus> StatusChanged;
+
+        /// <summary>One accepted/rejected fix, for the diagnostic overlay.
+        /// Value type — no per-fix allocation.</summary>
+        public struct FixRecord
+        {
+            public GeoCoordinate Position;
+            public float AccuracyMeters;
+            public double DtSeconds, JumpMeters, SpeedMps;
+            public string Reason;
+        }
+
+        /// <summary>Last fix the filter let through (null before the first accept).</summary>
+        public FixRecord? LastAcceptedFix { get; private set; }
+        /// <summary>Last fix the filter rejected (null while the stream is clean).</summary>
+        public FixRecord? LastRejectedFix { get; private set; }
 
         /// <summary>True while emitting simulated fixes (Unity Editor only).</summary>
         public bool IsSimulating => _simulating;
@@ -74,6 +94,14 @@ namespace OMK.GPS
             _config = context.Config;
             _startupElapsed = 0f;
             _secondsSinceFix = 0f;
+            _filter = new GpsFixFilter.Settings
+            {
+                AbsoluteMeters = _config.gpsOutlierAbsoluteMeters,
+                MaxSpeedMps = _config.gpsMaxPlausibleSpeedMps,
+                RefixGapSeconds = _config.gpsRefixGapSeconds,
+                RefixAccuracyRatio = _config.gpsRefixAccuracyRatio,
+                RefixMaxMeters = _config.gpsRefixMaxJumpMeters
+            };
 
             if (Application.isEditor)
             {
@@ -206,16 +234,58 @@ namespace OMK.GPS
                         break;
 
                     LocationInfo fix = Input.location.lastData;
-                    if (fix.timestamp != _lastFixTimestamp)
+                    if (fix.timestamp != _lastSeenTimestamp)
                     {
+                        // dt = gap in the fix STREAM (time since the last
+                        // seen fix, not the last accepted one). A delayed
+                        // update arrives after a real gap and legitimately
+                        // widens the movement budget; a 1Hz wander storm
+                        // streams uninterrupted and can never launder a
+                        // teleport in by growing dt.
+                        double dt = fix.timestamp - _lastSeenTimestamp;
+                        _lastSeenTimestamp = fix.timestamp;
                         var candidate = new GeoCoordinate(fix.latitude, fix.longitude, fix.altitude);
                         if (candidate.IsValid && !float.IsNaN(fix.horizontalAccuracy) && fix.horizontalAccuracy >= 0f)
                         {
-                            _lastFixTimestamp = fix.timestamp;
-                            _current = candidate;
-                            _accuracy = fix.horizontalAccuracy;
-                            _secondsSinceFix = 0f;
-                            _invalidFixWarned = false;
+                            // Outlier rejection via GpsFixFilter; rejected
+                            // fixes also cluster-track — consecutive
+                            // outliers pinned to one spot prove a real
+                            // relocation (vehicle, long walk) and accept.
+                            var verdict = GpsFixFilter.Evaluate(
+                                _current, _hasAcceptedFix, _accuracy,
+                                candidate, fix.horizontalAccuracy, dt, _filter,
+                                out double jump, out double speed);
+                            bool accept = verdict != GpsFixFilter.Verdict.RejectJump
+                                && verdict != GpsFixFilter.Verdict.RejectLowConfidence;
+                            string reason = verdict.ToString();
+                            if (!accept && TrackRelocation(candidate))
+                            {
+                                accept = true;
+                                reason = "RelocationCluster";
+                            }
+                            LogFix(candidate, fix.horizontalAccuracy, dt,
+                                jump, speed, accept, reason);
+                            var record = new FixRecord
+                            {
+                                Position = candidate,
+                                AccuracyMeters = fix.horizontalAccuracy,
+                                DtSeconds = dt,
+                                JumpMeters = jump,
+                                SpeedMps = speed,
+                                Reason = reason
+                            };
+                            if (accept) LastAcceptedFix = record;
+                            else LastRejectedFix = record;
+                            if (accept)
+                            {
+                                _rejectCount = 0;
+                                _hasAcceptedFix = true;
+                                _lastFixTimestamp = fix.timestamp;
+                                _current = candidate;
+                                _accuracy = fix.horizontalAccuracy;
+                                _secondsSinceFix = 0f;
+                                _invalidFixWarned = false;
+                            }
                         }
                         else if (!_invalidFixWarned)
                         {
@@ -265,6 +335,42 @@ namespace OMK.GPS
             double lon = home.Longitude + System.Math.Cos(Time.time * 0.13) * 0.0002;
             _current = new GeoCoordinate(lat, lon, home.Altitude);
             _accuracy = 4f + Mathf.PingPong(Time.time * 0.5f, 4f);
+        }
+
+        /// <summary>Consecutive rejected fixes pinned to one spot mean the
+        /// player really did relocate (vehicle, long walk) — random GPS
+        /// wander scatters and never clusters. Returns true once the
+        /// streak proves the move.</summary>
+        bool TrackRelocation(GeoCoordinate candidate)
+        {
+            if (_rejectCount > 0
+                && GeoMath.DistanceMeters(_rejectAnchor, candidate) <= _config.gpsRelocationClusterMeters)
+            {
+                _rejectCount++;
+            }
+            else
+            {
+                _rejectAnchor = candidate;
+                _rejectCount = 1;
+            }
+            return _rejectCount >= _config.gpsRelocationStreak;
+        }
+
+        /// <summary>Structured per-fix diagnostic line — rejects at Info
+        /// so field testers see held positions, accepts at Debug.</summary>
+        void LogFix(GeoCoordinate next, float nextAcc, double dt,
+            double jump, double speed, bool accept, string reason)
+        {
+            string line = "FIX " + (accept ? "ACCEPT " : "REJECT ") + "[" + reason + "]"
+                + " prev=(" + _current.Latitude.ToString("F6") + "," + _current.Longitude.ToString("F6")
+                + ")±" + _accuracy.ToString("F0") + "m"
+                + " next=(" + next.Latitude.ToString("F6") + "," + next.Longitude.ToString("F6")
+                + ")±" + nextAcc.ToString("F0") + "m"
+                + " dt=" + dt.ToString("F1") + "s"
+                + " jump=" + jump.ToString("F1") + "m"
+                + " speed=" + speed.ToString("F1") + "m/s";
+            if (accept) OMKLog.Debug(ServiceName, line);
+            else OMKLog.Info(ServiceName, line);
         }
 
         void SetStatus(GpsStatus next)

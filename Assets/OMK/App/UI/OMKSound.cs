@@ -85,7 +85,7 @@ namespace OMK.App
             _clips[Sfx.RadarBlip] = Make("blip", 0.25f, t => Blip(t, 1050f, 0.25f) * (1f - t));
             _clips[Sfx.Error] = Make("error", 0.2f, t => Blip(t, 220f, 0.35f));
 
-            _music.clip = MakeAmbient("ambient", 12.5f);
+            _music.clip = MakeAmbient("ambient", 16f);
         }
 
         /// <summary>Ambient pad — starts the hunt mood. Fades in via volume.</summary>
@@ -154,7 +154,7 @@ namespace OMK.App
         static float Step(float t, float at) => t >= at ? 1f : 0f;
 
         /// <summary>
-        /// 12.5-second ambient loop at 96 BPM (0.625 s/beat, 5 bars of 4):
+        /// 16-second ambient loop at 75 BPM (0.8 s/beat, 5 bars of 4):
         /// the warm 220–880 Hz pad plus a soft adventure beat — low kick on
         /// 1 &amp; 3, shaker noise on the offbeats, a faint rim on 4 and a
         /// sub-bass swell following the bar. Deterministic, no assets.
@@ -162,15 +162,16 @@ namespace OMK.App
         /// </summary>
         static AudioClip MakeAmbient(string name, float seconds)
         {
-            const float beat = 0.625f;      // 96 BPM
-            const float bar = beat * 4f;    // 2.5 s
+            const float beat = 0.8f;        // 75 BPM
+            const float bar = beat * 4f;    // 3.2 s
             int n = Mathf.CeilToInt(seconds * SampleRate);
             var data = new float[n];
             float inv = 1f / SampleRate;
             for (int i = 0; i < n; i++)
             {
                 float t = i * inv;
-                float lfo = 0.5f + 0.5f * Mathf.Sin(2f * Mathf.PI * t / seconds * 2f);
+                // One slow LFO cycle per loop — the pad breathes, never pulses.
+                float lfo = 0.5f + 0.5f * Mathf.Sin(2f * Mathf.PI * t / seconds);
 
                 // Pad — upper harmonics carry it on phone speakers.
                 float s =
@@ -182,7 +183,7 @@ namespace OMK.App
 
                 // Sub-bass swell — rises into each bar, gives the trek body.
                 float barPhase = t % bar;
-                float swell = Mathf.Pow(1f - barPhase / bar, 1.6f);
+                float swell = Mathf.Pow(1f - barPhase / bar, 2.4f);
                 s += Mathf.Sin(2f * Mathf.PI * 110f * t) * 0.14f * swell;
 
                 // Beat phase within the bar (0..2.5 s).

@@ -49,13 +49,41 @@ namespace OMK.App
 
             _body = OMKTheme.TextAt(screen, "Body", "",
                 new Vector2(0f, 0f), new Vector2(1f, 1f),
-                new Vector2(OMKTheme.Margin, 40f), new Vector2(-OMKTheme.Margin, -130f),
+                new Vector2(OMKTheme.Margin, 120f), new Vector2(-OMKTheme.Margin, -130f),
                 OMKTheme.Caption, TextAlignmentOptions.TopLeft, OMKTheme.TextPrimary);
             _body.textWrappingMode = TextWrappingModes.Normal;
             _body.lineSpacing = 14f;
+
+            // Dev-only spatial diagnostic overlay — shown on the
+            // CameraHunt screen; inert outside editor/dev builds.
+            var arBtn = OMKTheme.Button(screen, "ArOverlay", "AR OVERLAY: —",
+                new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(OMKTheme.Margin, 44f), new Vector2(OMKTheme.Margin + 230f, 96f),
+                false, out _arLabel);
+            arBtn.onClick.AddListener(() =>
+            {
+                SpatialDiagnosticOverlay.Enabled = !SpatialDiagnosticOverlay.Enabled;
+                RefreshArLabel();
+                OMKLog.Info("Diagnostics", "SpatialDiagnosticOverlay " +
+                    (SpatialDiagnosticOverlay.Enabled ? "enabled" : "disabled"));
+            });
+            OMKTheme.TextAt(screen, "ArHint", "→ opens on CameraHunt",
+                new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(OMKTheme.Margin + 242f, 44f), new Vector2(OMKTheme.Margin + 560f, 96f),
+                OMKTheme.Caption, TextAlignmentOptions.MidlineLeft, OMKTheme.TextDisabled, FontStyles.Normal, 1f);
         }
 
-        public void OnShown() { _refresh = 0f; Tick(RefreshSeconds); }
+        TMP_Text _arLabel;
+
+        void RefreshArLabel()
+        {
+            if (_arLabel == null) return;
+            _arLabel.text = !SpatialDiagnosticOverlay.DevAllowed
+                ? "AR OVERLAY: DEV ONLY"
+                : SpatialDiagnosticOverlay.Enabled ? "AR OVERLAY: ON" : "AR OVERLAY: OFF";
+        }
+
+        public void OnShown() { _refresh = 0f; RefreshArLabel(); Tick(RefreshSeconds); }
         public void OnHidden() { }
 
         public void Tick(float deltaTime)

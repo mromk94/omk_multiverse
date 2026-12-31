@@ -1,35 +1,34 @@
 using System.Collections.Generic;
-using System.Text;
 using OMK.App.Story;
 using OMK.Core;
+using OMK.GPS;
 using OMK.Hunt;
 using OMK.Spatial;
 using OMK.UI;
-using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace OMK.App
 {
     /// <summary>
-    /// Camera hunt view: a camera-space overlay on the live feed (the
+    /// Camera hunt view — a spatial-computing HUD over the live feed (the
     /// RawImage under every screen does the video — this root stays
-    /// transparent). A center reticle, a bobbing treasure sigil that
-    /// slides toward the target's bearing, a turn-arrow at the screen
-    /// edge when the target is off-axis, distance + claim progress ring,
-    /// a GPS accuracy chip and the COLLECT button.
+    /// transparent). Composition: <see cref="SpatialStatusBar"/> on top,
+    /// <see cref="SpatialReticle"/> at centre, <see cref="DirectionalGuide"/>
+    /// at the edge for off-screen targets, <see cref="TreasureIdentityIndicator"/>,
+    /// <see cref="ProximityIndicator"/> and <see cref="MissionStatus"/>
+    /// contextual lines, <see cref="DiscoveryOverlay"/> one-shot flourish
+    /// and <see cref="ClaimInteraction"/> as the sole primary action.
     ///
-    /// The sigil is an overlay anchored to SCREEN space — it is not a
-    /// world-anchored 3D object and never pretends to be one: it encodes
-    /// bearing horizontally and fades out of view off-axis.
+    /// Progressive disclosure — exactly one <see cref="SpatialHudMode"/>
+    /// at a time (Exploration → TargetAcquired → Discovered → Claimable);
+    /// <see cref="UpdateSpatialHud"/> drives them all from the same
+    /// filtered nav state the world markers use.
     /// </summary>
     public sealed class CameraHuntScreen : ScreenNavigator.IScreen
     {
         public const string ScreenId = "CameraHunt";
 
-        // Field-of-view cone inside which the sigil slides across the center.
-        const float SigilConeDeg = 45f;
-        const float SigilTravel = 250f;
         // Two markers nearer than this (px) declutter — keep the closer one.
         const float DeclutterPx = 64f;
 
@@ -37,22 +36,17 @@ namespace OMK.App
         readonly ISpatialProvider _spatial;
         readonly ScreenNavigator _nav;
         readonly OMK.Camera.ICameraService _camera;
-        readonly StringBuilder _sb = new StringBuilder(160);
         readonly WorldMarkerPool _markers;
         readonly WorldProjection.Settings _proj;
         readonly RectTransform _screenRoot;
-        // Guidance arrow orbiting the reticle toward the focused target.
-        readonly Image _guideArrow;
-        readonly RectTransform _guideArrowRect;
-        readonly TMP_Text _alignChip;
         readonly bool _guidanceEnabled;
         readonly float _alignYawDeg;
         WorldProjection.Result _focusR;
+        Vector2 _focusMPos, _focusMEdge;
         bool _focusValid;
         double _focusDist;
-        float _guideT;
-        float _guideZ;
         bool _worldActive;
+        float _camPitch;
 
         // HUD customization (cached from PlayerProfile on OnShown).
         bool _showArrows, _showDist, _scannerOn, _gridOn, _oracleOn;
@@ -63,61 +57,62 @@ namespace OMK.App
         readonly World3DLayer _world3d;
         readonly bool _ar3DEnabled;
         readonly float _ar3DScale;
-        readonly float _ar3DMin, _ar3DMax, _groundDrop, _airborneElev;
+        readonly float _ar3DMin, _ar3DMax, _groundDrop, _airborneElev, _markerAlignM;
+        readonly SpatialIntelligence.CreatureScaleParams _scale;
         readonly CharacterLibrary _charLib = new CharacterLibrary();
-        RectTransform _reticleSpin;
-        Image _reticleDot;
-        TMP_Text _pBrg, _pTurn, _pSigPct, _pDist, _pState;
-        Image _pSigFill;
         // Reused per-frame buffers — no allocations in the marker path.
-        struct Cand { public int View; public double Dist; public WorldProjection.Result R; }
+        struct Cand
+        {
+            public int View;
+            public double Dist;
+            public WorldProjection.Result R;
+            public CharacterProfile Profile;
+            public float Elev3d;
+            public float MarkerPitch;
+        }
         readonly Cand[] _cands = new Cand[32];
         readonly WorldMarkerPool.Data[] _data;
         readonly Dictionary<string, string> _nameCache = new Dictionary<string, string>(16);
 
-        readonly RectTransform _reticle;
-        readonly RectTransform _sigil;
-        RectTransform _sigilOrbit;
-        readonly Image _sigilGlow;
-        readonly TMP_Text _sigilName;
-        readonly TMP_Text _sigilDist;
-        readonly Image _edgeArrow;
-        readonly TMP_Text _distance;
-        readonly TMP_Text _hint;
-        readonly Image _progress;
-        readonly Button _collect;
-        readonly TMP_Text _collectLabel;
-        readonly Image _collectBg;
-        // Assigned inside BuildTopBar — methods can't write readonly fields.
-        TMP_Text _gpsChip;
-        TMP_Text _headingChip;
-        TMP_Text _targetChip;
-        SignalTicker _oracle;
-        TMP_Text _visionChip;
-        OracleWisp _wisp;
-        DiscoveryState? _lastOracleState;
-
-        readonly TMP_Text[] _tapeLabels = new TMP_Text[4];
-        readonly RectTransform[] _tapeRects = new RectTransform[4];
-        static readonly string[] TapeNames = { "N", "E", "S", "W" };
-        static readonly float[] TapeBearings = { 0f, 90f, 180f, 270f };
-        const float TapeHalfWidth = 210f;
-        const float TapeFovDeg = 60f;
-        RectTransform _scanline;
+        // ── Spatial HUD 2.0 components (progressive disclosure) ──
+        readonly SpatialStatusBar _statusBar;
+        readonly SpatialReticle _hudReticle;
+        readonly DirectionalGuide _guide;
+        readonly TreasureIdentityIndicator _identity;
+        readonly ProximityIndicator _proximity;
+        readonly MissionStatus _mission;
+        readonly DiscoveryOverlay _discovery;
+        readonly ClaimInteraction _claim;
+        SpatialHudMode _mode;
 
         string _targetId;
         float _anim;
+
+        // ── Dev diagnostics (SpatialDiagnosticOverlay) ────────────
+        readonly GpsService _gps;
+        readonly SpatialDiagnosticOverlay _diag;
+        readonly List<World3DLayer.ProxyDiag> _proxyBuf = new List<World3DLayer.ProxyDiag>(8);
+        // Sim target — a synthetic treasure injected into the real
+        // projection/3D pipeline; never touches production hunt data.
+        HuntObject _simObj;
+        HuntObjectView _simView;
+        // Per-frame capture of the diagnosed target's marker points.
+        string _diagWantId;
+        Vector2 _diagMarkPos;
+        bool _diagMarkOn;
+        float _diagElev, _diagMkPitch;
 
         public string Id => ScreenId;
         public bool Stackable => true;
 
         public CameraHuntScreen(IUIService ui, ScreenNavigator nav, IHuntService hunt, ISpatialProvider spatial,
-            OMK.Camera.ICameraService camera, OMKConfiguration config)
+            OMK.Camera.ICameraService camera, OMKConfiguration config, IGpsService gps = null)
         {
             _hunt = hunt;
             _spatial = spatial;
             _nav = nav;
             _camera = camera;
+            _gps = gps as GpsService;
             RectTransform screen = ui.RegisterScreen(ScreenId);
             _screenRoot = screen;
             // Transparent root — the camera feed RawImage shows through.
@@ -134,11 +129,11 @@ namespace OMK.App
                 EdgeMargin = config != null ? config.edgeIndicatorMargin : 48f
             };
 
-            OMKTheme.HudFrame(screen);
-            // Spatial lattice under the whole HUD — toggleable (HudGrid).
+            // Spatial lattice under the whole HUD — toggleable (HudGrid);
+            // kept faint — the feed is the visual dominant.
             _grid = OMKTheme.SpriteImage(screen, "Grid", OMKTheme.Grid,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
-                new Color(1f, 0.62f, 0.30f, 0.5f), raycast: false);
+                new Color(1f, 0.62f, 0.30f, 0.28f), raycast: false);
 
             // 3D relic layer — its RawImage sits right above the grid,
             // below every HUD element. Objects are placed by the same
@@ -149,29 +144,25 @@ namespace OMK.App
             _ar3DMax = config != null ? config.ar3DMaxDistMeters : 60f;
             _groundDrop = config != null ? config.groundDropMeters : 1.5f;
             _airborneElev = config != null ? config.airborneElevDeg : 14f;
+            _markerAlignM = config != null ? config.markerCreatureAlignMeters : 15f;
+            _scale = new SpatialIntelligence.CreatureScaleParams
+            {
+                Min = config != null ? config.creatureScaleMin : 0.4f,
+                Max = config != null ? config.creatureScaleMax : 3f,
+                ReferenceMeters = config != null ? config.creatureScaleReferenceMeters : 10f,
+                NearExponent = config != null ? config.creatureScaleNearExponent : 0.4f,
+                FarExponent = config != null ? config.creatureScaleFarExponent : 0.55f,
+                BoostStartMeters = config != null ? config.creatureNearBoostStartMeters : 12f,
+                BoostEndMeters = config != null ? config.creatureNearBoostEndMeters : 4f,
+                BoostGain = config != null ? config.creatureNearBoostGain : 1.15f
+            };
             var w3dGo = new GameObject("OMKWorld3D");
             _world3d = w3dGo.AddComponent<World3DLayer>();
             RawImage w3dView = _world3d.AttachView(screen);
             w3dView.rectTransform.SetSiblingIndex(_grid.transform.GetSiblingIndex() + 1);
 
-            BuildTopBar(screen, nav);
-            BuildSidePanel(screen);
-            BuildCompassTape(screen);
-            _scanline = OMKTheme.Scanline(screen, "Scanline",
-                new Color(OMKTheme.Accent.r, OMKTheme.Accent.g, OMKTheme.Accent.b, 0.10f));
-            _reticle = BuildReticle(screen);
-
-            var sigil = BuildSigil(screen);
-            _sigil = sigil.Root;
-            _sigilGlow = sigil.Glow;
-            _sigilName = sigil.Name;
-            _sigilDist = sigil.Dist;
-
-            _edgeArrow = BuildEdgeArrow(screen);
-
             // World-locked marker layer — full-stretch, markers anchored to
-            // its center. Below the readouts/buttons in draw order, above
-            // the feed, reticle and legacy sigil.
+            // its center. Below HUD elements in draw order, above the feed.
             RectTransform markerLayer = OMKTheme.Rect(screen, "WorldMarkers",
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             int cap = Mathf.Clamp(config != null ? config.maxVisibleMarkers : 6, 1, 8);
@@ -181,45 +172,42 @@ namespace OMK.App
             _guidanceEnabled = config == null || config.guidanceOverlayEnabled != 0;
             _alignYawDeg = config != null ? config.guidanceAlignYawDeg : 5f;
 
-            // Guidance arrow — orbits the reticle, points at the focused
-            // target (or its rim position when off-screen/behind).
-            _guideArrowRect = OMKTheme.Center(screen, "GuideArrow", 0f, 240f, 44f, 34f);
-            _guideArrow = _guideArrowRect.gameObject.AddComponent<Image>();
-            _guideArrow.sprite = OMKTheme.Arrow;
-            _guideArrow.color = OMKTheme.Accent;
-            _guideArrow.raycastTarget = false;
-            _alignChip = OMKTheme.TextAt(screen, "AlignChip", "ON TARGET",
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(-110f, 190f), new Vector2(110f, 226f),
-                OMKTheme.Caption, TextAlignmentOptions.Center, OMKTheme.Ok, FontStyles.Bold, 2f);
-            _guideArrowRect.gameObject.SetActive(false);
-            _alignChip.gameObject.SetActive(false);
-
-            var readout = BuildProgressAndReadout(screen);
-            _progress = readout.Progress;
-            _distance = readout.Distance;
-            _hint = readout.Hint;
-
-            var collect = BuildCollect(screen);
-            _collect = collect.Button;
-            _collectLabel = collect.Label;
-            _collectBg = collect.Bg;
-
-            _oracle = OMKTheme.OracleStrip(OMKTheme.Rect(screen, "OracleR",
-                new Vector2(0f, 0f), new Vector2(1f, 0f),
-                new Vector2(OMKTheme.Margin, 166f), new Vector2(-OMKTheme.Margin, 212f)));
-
-            _wisp = OracleWisp.Attach(screen, new Vector2(-255f, -360f));
-
-            // Discovery-state chip — sits just above the oracle strip.
-            _pState = OMKTheme.TextAt(screen, "StateChip", "",
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(-140f, 224f), new Vector2(140f, 258f),
-                OMKTheme.Caption, TextAlignmentOptions.Center, OMKTheme.TextSecondary, FontStyles.Bold, 2f);
+            // Spatial HUD 2.0 — glass language, progressive disclosure.
+            // Draw order: status → guide → reticle → identity → proximity
+            // → mission → discovery → claim (topmost, above the feed).
+            _statusBar = new SpatialStatusBar(screen, nav);
+            _guide = new DirectionalGuide(screen);
+            _hudReticle = new SpatialReticle(screen);
+            _identity = new TreasureIdentityIndicator(screen);
+            _proximity = new ProximityIndicator(screen);
+            _mission = new MissionStatus(screen);
+            _discovery = new DiscoveryOverlay(screen);
+            _claim = new ClaimInteraction(screen);
+            _claim.OnClaim = () =>
+            {
+                OMKSound.Play(OMKSound.Sfx.Click, 0.7f);
+                if (_targetId != null)
+                    _hunt?.TryInteract(_targetId);
+            };
 
             // Screen entrance + shared HUD-opacity group (one CanvasGroup).
             _hudGroup = UIEntrance.Attach(screen, slide: 26f,
                 direction: Vector2.right).GetComponent<CanvasGroup>();
+
+            // Dev-only spatial diagnostic overlay — inert in release builds.
+            _diag = new SpatialDiagnosticOverlay();
+            _diag.Build(screen, _world3d.transform);
+            _diag.OnPlayerNudge = NudgeSimFix;
+        }
+
+        /// <summary>Overlay PLAYER± button — nudges the editor-simulated
+        /// GPS fix along the sim bearing (no-op outside editor sim).</summary>
+        void NudgeSimFix(double meters)
+        {
+            if (_gps == null || !_gps.IsSimulating) return;
+            _gps.SetSimulatedFix(
+                GeoMath.DestinationPoint(_gps.Current, _diag.SimBearing, meters),
+                _diag.SimAcc);
         }
 
         public void OnShown()
@@ -251,31 +239,23 @@ namespace OMK.App
             HuntObjectView? target = PickTarget();
             SpatialSnapshot snap = _spatial != null ? _spatial.Snapshot : default;
             bool hasFix = snap.HasPositionFix;
+            _camPitch = snap.CameraPitchDegrees;
 
             // World-locked projection runs whenever position + heading are
             // known (virtual training fix counts). Without them the legacy
             // bearing-slide sigil stays as the fallback path.
             _worldActive = snap.HeadingValid && hasFix;
 
-            UpdateChips(snap, target);
-            UpdateReticle(target, hasFix);
-            UpdateSigil(target);
-            UpdateEdgeArrow(target);
-            UpdateWorldMarkers(snap, target, deltaTime);
-            UpdateGuidance(deltaTime);
-            UpdateCollect(target, snap);
-            UpdateCompassTape(snap);
-            UpdateScanline();
-            UpdateSidePanel(target);
-            ApplyHudPrefs();
+            // Which object the diagnostic overlay inspects — the sim
+            // target while simming, else the focused treasure.
+            _diagWantId = _diag != null && _diag.SimOn
+                ? "DIAG-TARGET"
+                : _targetId;
 
-            DiscoveryState? state = target.HasValue ? target.Value.State : (DiscoveryState?)null;
-            _oracle.SetContent(OMKVoice.Say(OracleScript.CameraHunt(state, StorylineRegistry.Current)));
-            if (state != _lastOracleState)
-            {
-                _lastOracleState = state;
-                _wisp?.Say(OracleScript.Bark(state));
-            }
+            UpdateWorldMarkers(snap, target, deltaTime);
+            UpdateSpatialHud(snap, target, hasFix, deltaTime);
+            ApplyHudPrefs();
+            FeedDiagnostics(snap, target, deltaTime);
         }
 
         // ── Target selection: tracked object wins, else nearest ──
@@ -319,271 +299,152 @@ namespace OMK.App
             return best;
         }
 
-        // ── Top bar ─────────────────────────────────────────────────
+        // ── Spatial HUD 2.0 — progressive disclosure update ─────────
 
-        void BuildTopBar(RectTransform screen, ScreenNavigator nav)
+        /// <summary>
+        /// Maps the focused target + sensor state onto the four
+        /// presentation modes. One mode at a time — never everything.
+        /// </summary>
+        SpatialHudMode ResolveMode(HuntObjectView? target, bool accuracyOk)
         {
-            // Back chip — top left.
-            RectTransform backRect = OMKTheme.Center(screen, "Back", -268f, 736f, 176f, 64f);
-            var backImg = backRect.gameObject.AddComponent<Image>();
-            backImg.sprite = OMKTheme.Box;
-            backImg.type = Image.Type.Sliced;
-            backImg.color = OMKTheme.Scrim;
-            backImg.raycastTarget = true;
-            var back = backRect.gameObject.AddComponent<Button>();
-            back.targetGraphic = backImg;
-            back.onClick.AddListener(() => nav.Back());
-            TMP_Text backLabel = OMKTheme.Text(backRect, "Label", "< MENU", OMKTheme.Body,
-                TextAlignmentOptions.Center, OMKTheme.TextPrimary, FontStyles.Bold, 2f);
-            OMKTheme.StretchFill(backLabel.rectTransform);
-
-            // Heading chip — top right.
-            _headingChip = OMKTheme.TextAt(screen, "HeadingChip", "---°",
-                new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-220f, -40f), new Vector2(-OMKTheme.Margin, -104f),
-                OMKTheme.Body, TextAlignmentOptions.MidlineRight, OMKTheme.Info, FontStyles.Bold, 1f);
-
-            // Target name chip — top center.
-            _targetChip = OMKTheme.TextAt(screen, "TargetChip", "SCANNING…",
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(-160f, -40f), new Vector2(160f, -104f),
-                OMKTheme.Body, TextAlignmentOptions.Midline, OMKTheme.TextPrimary, FontStyles.Bold, 2f);
-
-            // GPS accuracy chip — below back button.
-            _gpsChip = OMKTheme.TextAt(screen, "GpsChip", "GPS —",
-                new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(OMKTheme.Margin, -120f), new Vector2(OMKTheme.Margin + 180f, -160f),
-                OMKTheme.Caption, TextAlignmentOptions.MidlineLeft, OMKTheme.TextSecondary, FontStyles.Bold, 1f);
-
-            // Vision boost chip — lights up when low-light enhancement is working.
-            _visionChip = OMKTheme.TextAt(screen, "VisionChip", "",
-                new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(OMKTheme.Margin, -168f), new Vector2(OMKTheme.Margin + 260f, -204f),
-                OMKTheme.Caption, TextAlignmentOptions.MidlineLeft, OMKTheme.TextDisabled, FontStyles.Bold, 1f);
+            if (!target.HasValue || double.IsNaN(target.Value.DistanceMeters))
+                return SpatialHudMode.Exploration;
+            switch (target.Value.State)
+            {
+                case DiscoveryState.ClaimPending:
+                    return SpatialHudMode.Claimable;
+                case DiscoveryState.Discoverable:
+                    return accuracyOk ? SpatialHudMode.Claimable : SpatialHudMode.Discovered;
+                case DiscoveryState.Hidden:
+                case DiscoveryState.Collected:
+                    return SpatialHudMode.Exploration;
+                default:
+                    return SpatialHudMode.TargetAcquired;
+            }
         }
 
-        void UpdateChips(SpatialSnapshot snap, HuntObjectView? target)
+        void UpdateSpatialHud(SpatialSnapshot snap, HuntObjectView? target, bool hasFix, float dt)
         {
-            float hdg = snap.HeadingTrueDegrees % 360f;
-            if (hdg < 0f) hdg += 360f;
-            _headingChip.text = snap.HeadingValid ? hdg.ToString("000") + "°" : "---°";
+            HuntSettings hs = _hunt?.Settings;
+            float gate = hs != null ? hs.requiredAccuracyMeters : 20f;
+            bool accuracyOk = hasFix && snap.HorizontalAccuracyMeters <= gate;
 
-            if (snap.IsVirtualFix)
+            SpatialHudMode mode = ResolveMode(target, accuracyOk);
+            if (mode != _mode)
             {
-                _gpsChip.text = "TRAINING  NO GPS";
-                _gpsChip.color = OMKTheme.Info;
-            }
-            else if (!snap.HasPositionFix)
-            {
-                _gpsChip.text = "GPS  NO FIX";
-                _gpsChip.color = OMKTheme.Danger;
-            }
-            else
-            {
-                float acc = snap.HorizontalAccuracyMeters;
-                _sb.Length = 0;
-                _sb.Append("GPS  ±").Append(acc.ToString("F0")).Append('m');
-                _gpsChip.text = _sb.ToString();
-                HuntSettings s = _hunt?.Settings;
-                float gate = s != null ? s.requiredAccuracyMeters : 20f;
-                _gpsChip.color = acc <= gate ? OMKTheme.Ok : OMKTheme.Accent;
-            }
-
-            float boost = _camera != null ? _camera.EnhancementBoost : 0f;
-            if (boost > 0.1f)
-            {
-                _visionChip.text = "VISION +" + Mathf.RoundToInt(boost * 100f) + "%";
-                _visionChip.color = OMKTheme.Info;
-            }
-            else
-            {
-                _visionChip.text = "VISION STD";
-                _visionChip.color = OMKTheme.TextDisabled;
-            }
-
-            _targetChip.text = target.HasValue ? CachedName(target.Value.Object) : "SCANNING…";
-        }
-
-        // ── Compass tape: cardinal letters slide across under the bar ──
-
-        void BuildCompassTape(RectTransform screen)
-        {
-            OMKTheme.HBar(screen, "TapeRule", 0f, 640f, TapeHalfWidth * 2f + 60f, 2f, OMKTheme.Stroke);
-            for (int i = 0; i < 4; i++)
-            {
-                TMP_Text label = OMKTheme.TextAt(screen, "Tape" + TapeNames[i], TapeNames[i],
-                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                    new Vector2(-30f, -150f), new Vector2(30f, -118f),
-                    OMKTheme.Body, TextAlignmentOptions.Center, OMKTheme.TextSecondary, FontStyles.Bold, 1f);
-                _tapeLabels[i] = label;
-                _tapeRects[i] = label.rectTransform;
-            }
-            // Center caret — fixed, marks where the nose points.
-            var caret = OMKTheme.Center(screen, "TapeCaret", 0f, 672f, 4f, 14f);
-            var caretImg = caret.gameObject.AddComponent<Image>();
-            caretImg.color = OMKTheme.Accent;
-            caretImg.raycastTarget = false;
-        }
-
-        void UpdateCompassTape(SpatialSnapshot snap)
-        {
-            for (int i = 0; i < 4; i++)
-            {
-                if (!snap.HeadingValid)
+                // Discovery flourish fires once on the rise into
+                // Discovered — never on state churn back and forth.
+                if (mode >= SpatialHudMode.Discovered && _mode < SpatialHudMode.Discovered
+                    && target.HasValue)
                 {
-                    _tapeLabels[i].gameObject.SetActive(false);
-                    continue;
+                    _discovery.Trigger(CachedName(target.Value.Object));
+                    OMKSound.Play(OMKSound.Sfx.Reveal, 0.5f);
                 }
-                float rel = WrapDeg(TapeBearings[i] - snap.HeadingTrueDegrees);
-                bool show = Mathf.Abs(rel) <= TapeFovDeg;
-                _tapeLabels[i].gameObject.SetActive(show);
-                if (!show)
-                    continue;
-                float x = rel / TapeFovDeg * TapeHalfWidth;
-                Vector2 p = _tapeRects[i].anchoredPosition;
-                _tapeRects[i].anchoredPosition = new Vector2(x, p.y);
-                float edge = 1f - Mathf.Abs(rel) / TapeFovDeg;
-                var c = OMKTheme.TextSecondary;
-                _tapeLabels[i].color = new Color(c.r, c.g, c.b, 0.25f + edge * 0.75f);
+                _mode = mode;
             }
-        }
 
-        void UpdateScanline()
-        {
-            // One slow pass every ~7 s — feels like a live sensor sweep.
-            float t = (_anim % 7f) / 7f;
-            _scanline.anchoredPosition = new Vector2(0f, Mathf.Lerp(760f, -700f, t));
+            bool focused = mode >= SpatialHudMode.TargetAcquired;
+            float prox01 = 0f;
+            if (target.HasValue)
+            {
+                double range = hs != null ? hs.searchRadiusMeters : 100f;
+                prox01 = Mathf.Clamp01(1f - (float)(target.Value.DistanceMeters / System.Math.Max(range, 1f)));
+            }
+            bool aligned = _focusValid && _focusR.OnScreen
+                && Mathf.Abs(_focusR.RelBearingDeg) <= _alignYawDeg;
+
+            // TOP — spatial status line.
+            _statusBar.Set(hasFix, snap.IsVirtualFix, snap.HorizontalAccuracyMeters,
+                snap.HeadingValid, snap.HeadingTrueDegrees,
+                snap.CameraFeedActive, snap.GyroscopeActive,
+                snap.HeadingValid, _camera != null ? _camera.EnhancementBoost : 0f);
+
+            // CENTRE — reticle + acquisition brackets.
+            _hudReticle.Set(focused, aligned, dt);
+
+            // EDGE — guidance chevron / acquisition bracket (authoritative
+            // projection output, smoothed inside the component).
+            bool guideOn = _guidanceEnabled && _worldActive && _focusValid;
+            _guide.Set(guideOn, _focusR.OnScreen, _focusMPos, _focusMEdge,
+                aligned, prox01, dt);
+            // Subtle 3D trail on the floor — same filtered nav state,
+            // real target distance so the path reaches out as far as
+            // the target actually is.
+            float yawClamp = Mathf.Max(4f, _proj.FovH * 0.5f - 6f);
+            _world3d.SetNavTrail(guideOn && _ar3DEnabled && _focusDist > 2.5,
+                _focusValid ? _focusR.RelBearingDeg : 0f, (float)_focusDist,
+                _camPitch, yawClamp,
+                aligned ? OMKTheme.Ok : SpatialHud.Cyan, dt);
+
+            // TARGET IDENTITY — eyebrow / name / distance.
+            bool idShow = focused && target.HasValue;
+            _identity.Set(idShow,
+                mode >= SpatialHudMode.Discovered ? "RELIC IDENTIFIED" : "TARGET ACQUIRED",
+                mode >= SpatialHudMode.Discovered ? SpatialHud.Orange : SpatialHud.Cyan,
+                idShow ? CachedName(target.Value.Object) : "",
+                idShow ? (float)target.Value.DistanceMeters : 0f,
+                prox01, _showDist, dt);
+
+            // PROXIMITY — sensor failures only; markers are absent in both
+            // cases, so the line can never collide with a marker. The
+            // "in range but weak GPS" reason rides the marker's own chip.
+            bool proxShow = true; string proxLabel; Color proxColor;
+            if (!hasFix)
+            {
+                proxLabel = "NO GPS FIX"; proxColor = OMKTheme.Danger;
+            }
+            else if (!snap.HeadingValid)
+            {
+                proxLabel = "CALIBRATING…"; proxColor = SpatialHud.Faint;
+            }
+            else
+            {
+                proxShow = false; proxLabel = ""; proxColor = SpatialHud.Faint;
+            }
+            _proximity.Set(proxShow, proxLabel, proxColor, dt);
+
+            // CLAIM — primary action exists only in Claimable mode.
+            bool claiming = idShow && target.Value.State == DiscoveryState.ClaimPending;
+            float claim01 = claiming ? target.Value.ClaimProgress01 : 0f;
+            bool armed = mode == SpatialHudMode.Claimable && !claiming;
+            string claimLabel = claiming
+                ? "CLAIMING " + Mathf.RoundToInt(claim01 * 100f) + "%"
+                : "COLLECT";
+            _claim.Set(mode == SpatialHudMode.Claimable, armed, claimLabel, claim01, dt);
+            if (claiming)
+                OMKSound.ClaimTick();
+
+            // BOTTOM — mission line.
+            int found = 0, total = 0;
+            IReadOnlyList<HuntObjectView> vs = _hunt?.Views;
+            if (vs != null)
+            {
+                total = vs.Count;
+                for (int i = 0; i < vs.Count; i++)
+                    if (vs[i].State == DiscoveryState.Collected) found++;
+            }
+            Storyline sl = StorylineRegistry.Current;
+            _mission.Tick(dt,
+                sl != null ? (sl.NarrativeTitle ?? sl.DisplayName).ToUpperInvariant() : "OMK HUNT",
+                found, total);
+
+            _discovery.Tick(dt);
         }
 
         /// <summary>
-        /// Applies the persisted HUD preferences (Settings → HUNT HUD):
-        /// grid, scanner sweep, oracle strip, distance readout, arrows and
-        /// the overall HUD opacity. Cheap flag sets — safe every frame.
+        /// Applies the persisted HUD preferences: lattice grid, distances,
+        /// guidance, scanner breathing and overall HUD opacity.
         /// </summary>
         void ApplyHudPrefs()
         {
             _grid.enabled = _gridOn;
-            _scanline.gameObject.SetActive(_scannerOn);
-            if (_reticleSpin != null)
-                _reticleSpin.gameObject.SetActive(_scannerOn);
-            _oracle.gameObject.SetActive(_oracleOn);
-            _distance.enabled = _showDist;
             _markers.ShowDistances = _showDist;
+            _guide.Visible = _showArrows;
+            _mission.Visible = _oracleOn;
+            _hudReticle.ScannerOn = _scannerOn;
             // The entrance owns the CanvasGroup alpha for its first ~0.3 s.
             if (_hudGroup != null && _anim > 0.4f)
                 _hudGroup.alpha = _hudOpacity;
-        }
-
-        // ── Side NAV panel: bearing / turn / signal strength ────────
-
-        void BuildSidePanel(RectTransform screen)
-        {
-            RectTransform panel = OMKTheme.Center(screen, "NavPanel", 272f, 410f, 152f, 226f);
-            var glass = OMKTheme.SpriteImage(panel, "Glass", OMKTheme.Glass,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero,
-                new Color(1f, 1f, 1f, 0.9f), raycast: false);
-            glass.type = Image.Type.Sliced;
-            var frame = OMKTheme.SpriteImage(panel, "Frame", OMKTheme.Frame,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, OMKTheme.Stroke);
-            frame.type = Image.Type.Sliced;
-            OMKTheme.HBar(panel, "Bar", -(152f * 0.5f) + 4f, 0f, 4f, 226f - 28f, OMKTheme.Accent);
-
-            OMKTheme.TextAt(panel, "Cap", "NAV",
-                new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(20f, -34f), new Vector2(-8f, -8f),
-                OMKTheme.Caption, TextAlignmentOptions.MidlineLeft, OMKTheme.Accent, FontStyles.Bold, 3f);
-
-            _pBrg = OMKTheme.TextAt(panel, "Brg", "BRG ---°",
-                new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(20f, -70f), new Vector2(-8f, -42f),
-                OMKTheme.Caption, TextAlignmentOptions.MidlineLeft, OMKTheme.TextPrimary, FontStyles.Bold, 1f);
-            _pTurn = OMKTheme.TextAt(panel, "Turn", "",
-                new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(20f, -102f), new Vector2(-8f, -74f),
-                OMKTheme.Caption, TextAlignmentOptions.MidlineLeft, OMKTheme.Info, FontStyles.Bold, 1f);
-            _pDist = OMKTheme.TextAt(panel, "Dist", "",
-                new Vector2(0f, 1f), new Vector2(1f, 1f),
-                new Vector2(20f, -134f), new Vector2(-8f, -106f),
-                OMKTheme.Caption, TextAlignmentOptions.MidlineLeft, OMKTheme.TextPrimary, FontStyles.Bold, 1f);
-
-            // Signal strength bar — proximity inside the search radius.
-            OMKTheme.TextAt(panel, "SigCap", "TRACE",
-                new Vector2(0f, 0f), new Vector2(1f, 0f),
-                new Vector2(20f, 40f), new Vector2(-8f, 64f),
-                OMKTheme.Caption - 4, TextAlignmentOptions.MidlineLeft, OMKTheme.TextSecondary, FontStyles.Bold, 2f);
-            RectTransform track = OMKTheme.Rect(panel, "SigTrack",
-                new Vector2(0f, 0f), new Vector2(1f, 0f),
-                new Vector2(20f, 22f), new Vector2(-12f, 32f));
-            var trackImg = track.gameObject.AddComponent<Image>();
-            trackImg.sprite = OMKTheme.Box;
-            trackImg.type = Image.Type.Sliced;
-            trackImg.color = OMKTheme.Stroke;
-            trackImg.raycastTarget = false;
-            RectTransform fill = OMKTheme.Rect(track, "Fill", Vector2.zero, Vector2.one,
-                Vector2.zero, Vector2.zero);
-            _pSigFill = fill.gameObject.AddComponent<Image>();
-            _pSigFill.sprite = OMKTheme.Box;
-            _pSigFill.type = Image.Type.Filled;
-            _pSigFill.fillMethod = Image.FillMethod.Horizontal;
-            _pSigFill.color = OMKTheme.Accent;
-            _pSigFill.raycastTarget = false;
-            _pSigPct = OMKTheme.TextAt(panel, "SigPct", "",
-                new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-56f, 40f), new Vector2(-12f, 64f),
-                OMKTheme.Caption - 4, TextAlignmentOptions.MidlineRight, OMKTheme.TextSecondary, FontStyles.Bold, 1f);
-        }
-
-        void UpdateSidePanel(HuntObjectView? target)
-        {
-            bool has = target.HasValue && !double.IsNaN(target.Value.DistanceMeters)
-                && target.Value.State != DiscoveryState.Collected;
-            if (!has)
-            {
-                _pBrg.text = "BRG ---°";
-                _pTurn.text = "";
-                _pDist.text = "";
-                _pSigFill.fillAmount = 0f;
-                _pSigPct.text = "";
-                _pState.text = "";
-                return;
-            }
-
-            HuntObjectView v = target.Value;
-            int brg = ((int)(v.BearingDegrees + 0.5)) % 360;
-            _sb.Length = 0;
-            _sb.Append("BRG ").Append(brg.ToString("000")).Append('°');
-            _pBrg.text = _sb.ToString();
-
-            if (v.HeadingKnown)
-            {
-                float rel = v.RelativeHeadingDegrees;
-                bool right = rel >= 0f;
-                _sb.Length = 0;
-                // Worded cue — the ▶/◀ glyphs render as tofu boxes on
-                // several Android devices, leaving players with a
-                // directionless degree readout.
-                _sb.Append(right ? "TURN RIGHT " : "TURN LEFT ")
-                    .Append(Mathf.Abs(rel).ToString("F0")).Append('°');
-                _pTurn.text = _sb.ToString();
-                _pTurn.color = Mathf.Abs(rel) <= _alignYawDeg ? OMKTheme.Ok : OMKTheme.Info;
-            }
-            else
-            {
-                _pTurn.text = "HEADING —";
-                _pTurn.color = OMKTheme.TextDisabled;
-            }
-
-            _pDist.text = _showDist ? v.DistanceMeters.ToString("F0") + " M" : "";
-
-            HuntSettings s = _hunt?.Settings;
-            float range = s != null ? s.searchRadiusMeters : 100f;
-            float sig = Mathf.Clamp01(1f - (float)(v.DistanceMeters / System.Math.Max(range, 1f)));
-            _pSigFill.fillAmount = sig;
-            _pSigFill.color = sig > 0.66f ? OMKTheme.Ok : sig > 0.33f ? OMKTheme.Accent : OMKTheme.Info;
-            _pSigPct.text = Mathf.RoundToInt(sig * 100f) + "%";
-
-            _pState.text = OMKTheme.StateLabel(v.State);
-            _pState.color = OMKTheme.StateColor(v.State);
         }
 
         static float WrapDeg(float deg)
@@ -594,132 +455,6 @@ namespace OMK.App
             return deg;
         }
 
-        // ── Reticle ─────────────────────────────────────────────────
-
-        RectTransform BuildReticle(RectTransform screen)
-        {
-            RectTransform root = OMKTheme.Center(screen, "Reticle", 0f, 90f, 220f, 220f);
-
-            // Diamond frame + cardinal ticks + center dot.
-            OMKTheme.DiamondFrame(root, "Frame", 0f, 0f, 200f, 4f, OMKTheme.Accent);
-            OMKTheme.HBar(root, "TickN", 0f, 128f, 6f, 24f, OMKTheme.TextSecondary);
-            OMKTheme.HBar(root, "TickS", 0f, -128f, 6f, 24f, OMKTheme.TextSecondary);
-            _reticleDot = OMKTheme.Circle(root, "Dot", 0f, 0f, 12f, OMKTheme.AccentBright);
-
-            // Scanner arc: a fine tick ring on a spinning child — cheap
-            // rotation, no extra draw (toggleable via HudScanner).
-            _reticleSpin = OMKTheme.Center(root, "Spin", 0f, 0f, 1f, 1f);
-            OMKTheme.TickRing(_reticleSpin, "Arc", 0f, 0f, 252f, 24, 2f, 10f,
-                new Color(OMKTheme.Accent.r, OMKTheme.Accent.g, OMKTheme.Accent.b, 0.30f));
-            OMKTheme.Circle(_reticleSpin, "Blip", 0f, 126f, 9f, OMKTheme.AccentBright);
-            return root;
-        }
-
-        void UpdateReticle(HuntObjectView? target, bool hasFix)
-        {
-            // Gentle breathing; target-lock adds a sharper pop.
-            bool locked = _worldActive && _focusValid && _focusR.OnScreen
-                && Mathf.Abs(_focusR.RelBearingDeg) <= _alignYawDeg;
-            float pulse = 1f + Mathf.Sin(_anim * 2.2f) * 0.03f + (locked ? 0.06f : 0f);
-            _reticle.localScale = new Vector3(pulse, pulse, 1f);
-            _reticleDot.color = locked ? OMKTheme.Ok : OMKTheme.AccentBright;
-            if (_scannerOn && _reticleSpin != null)
-                _reticleSpin.localEulerAngles = new Vector3(0f, 0f, -_anim * 40f);
-        }
-
-        // ── Treasure sigil (screen-space overlay, not world-anchored) ──
-
-        struct SigilParts { public RectTransform Root; public Image Glow; public TMP_Text Name; public TMP_Text Dist; }
-        struct ReadoutParts { public Image Progress; public TMP_Text Distance; public TMP_Text Hint; }
-        struct CollectParts { public Button Button; public TMP_Text Label; public Image Bg; }
-
-        SigilParts BuildSigil(RectTransform screen)
-        {
-            RectTransform root = OMKTheme.Center(screen, "Sigil", 0f, 90f, 96f, 96f);
-
-            var glow = OMKTheme.Circle(root, "Glow", 0f, 0f, 96f, OMKTheme.AccentSoft);
-            var core = OMKTheme.Diamond(root, "Core", 0f, 0f, 48f, OMKTheme.Accent);
-            OMKTheme.Diamond(root, "Inner", 0f, 0f, 20f, OMKTheme.TextPrimary);
-
-            // Orbiting satellites — the treasure's escort marks.
-            _sigilOrbit = OMKTheme.Center(root, "Orbit", 0f, 0f, 1f, 1f);
-            for (int i = 0; i < 3; i++)
-            {
-                float a = i * 120f * Mathf.Deg2Rad;
-                OMKTheme.Circle(_sigilOrbit, "Sat" + i,
-                    Mathf.Cos(a) * 64f, Mathf.Sin(a) * 64f, i == 0 ? 10f : 7f, OMKTheme.Accent);
-            }
-            OMKTheme.TickRing(_sigilOrbit, "Escort", 0f, 0f, 150f, 12, 2f, 8f,
-                new Color(OMKTheme.Accent.r, OMKTheme.Accent.g, OMKTheme.Accent.b, 0.4f));
-
-            var name = OMKTheme.TextAt(root, "Name", "",
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(-120f, -78f), new Vector2(120f, -46f),
-                OMKTheme.Caption, TextAlignmentOptions.Top, OMKTheme.TextPrimary, FontStyles.Bold, 2f);
-            var dist = OMKTheme.TextAt(root, "Dist", "",
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(-120f, -110f), new Vector2(120f, -80f),
-                OMKTheme.Caption, TextAlignmentOptions.Top, OMKTheme.Accent, FontStyles.Bold, 2f);
-            return new SigilParts { Root = root, Glow = glow, Name = name, Dist = dist };
-        }
-
-        void UpdateSigil(HuntObjectView? target)
-        {
-            bool show = !_worldActive
-                && target.HasValue && !double.IsNaN(target.Value.DistanceMeters)
-                && target.Value.State != DiscoveryState.Hidden && target.Value.State != DiscoveryState.Collected
-                && target.Value.HeadingKnown && Mathf.Abs(target.Value.RelativeHeadingDegrees) <= SigilConeDeg;
-
-            _sigil.gameObject.SetActive(show);
-            if (!show)
-                return;
-
-            HuntObjectView v = target.Value;
-            // Slide toward the bearing; bob vertically. Screen-space only.
-            float x = Mathf.Clamp(v.RelativeHeadingDegrees / SigilConeDeg, -1f, 1f) * SigilTravel;
-            float y = 90f + Mathf.Sin(_anim * 2.6f) * 12f;
-            _sigil.anchoredPosition = new Vector2(x, y);
-
-            float glow = 0.14f + Mathf.Sin(_anim * 3.4f) * 0.07f;
-            _sigilGlow.color = new Color(OMKTheme.Accent.r, OMKTheme.Accent.g, OMKTheme.Accent.b, glow);
-            _sigilOrbit.localEulerAngles = new Vector3(0f, 0f, _anim * 55f);
-
-            bool revealed = v.State == DiscoveryState.Discoverable || v.State == DiscoveryState.ClaimPending;
-            _sigilName.text = revealed ? CachedName(v.Object) : Terminology.T(StorylineRegistry.Current, "unknownSignal");
-            _sigilName.color = revealed ? OMKTheme.TextPrimary : OMKTheme.TextSecondary;
-            _sigilDist.text = v.DistanceMeters.ToString("F0") + " m";
-        }
-
-        // ── Edge turn-arrow ─────────────────────────────────────────
-
-        Image BuildEdgeArrow(RectTransform screen)
-        {
-            RectTransform rect = OMKTheme.Center(screen, "EdgeArrow", 0f, 90f, 64f, 64f);
-            var img = rect.gameObject.AddComponent<Image>();
-            img.sprite = OMKTheme.Arrow;
-            img.color = OMKTheme.Accent;
-            img.raycastTarget = false;
-            return img;
-        }
-
-        void UpdateEdgeArrow(HuntObjectView? target)
-        {
-            bool show = _showArrows && !_worldActive
-                && target.HasValue && !double.IsNaN(target.Value.DistanceMeters)
-                && target.Value.State != DiscoveryState.Collected && target.Value.State != DiscoveryState.Hidden
-                && target.Value.HeadingKnown && Mathf.Abs(target.Value.RelativeHeadingDegrees) > SigilConeDeg;
-
-            _edgeArrow.gameObject.SetActive(show);
-            if (!show)
-                return;
-
-            float rel = target.Value.RelativeHeadingDegrees;
-            bool turnRight = rel > 0f;
-            _edgeArrow.rectTransform.anchoredPosition = new Vector2(turnRight ? 300f : -300f, 90f);
-            _edgeArrow.rectTransform.localEulerAngles = new Vector3(0f, 0f, turnRight ? 90f : -90f);
-            float a = 0.75f + Mathf.Sin(_anim * 5f) * 0.25f;
-            _edgeArrow.color = new Color(OMKTheme.Accent.r, OMKTheme.Accent.g, OMKTheme.Accent.b, a);
-        }
 
         // ── World-locked markers ─────────────────────────────────────
 
@@ -751,6 +486,15 @@ namespace OMK.App
             WorldProjection.Settings proj = _proj;
             if (_world3d != null) proj.FovV = _world3d.EffectiveFovV;
 
+            // Dev sim overrides — replace device heading / camera pitch
+            // for ALL projections so a simulated "camera rotation" moves
+            // the whole world coherently.
+            bool simActive = SpatialDiagnosticOverlay.Active && _diag.SimOn;
+            float hdgUse = simActive && _diag.SimHeading.HasValue
+                ? _diag.SimHeading.Value : snap.HeadingTrueDegrees;
+            float pitchUse = simActive && _diag.SimPitch.HasValue
+                ? _diag.SimPitch.Value : snap.CameraPitchDegrees;
+
             // Distance-sorted candidates, nearest first (insertion sort —
             // the session roster is a handful of objects).
             _focusValid = false;
@@ -768,14 +512,36 @@ namespace OMK.App
                     continue;
                 WorldProjection.Result r = WorldProjection.Project(
                     snap.Position, v.Object.Position,
-                    snap.HeadingTrueDegrees, snap.CameraPitchDegrees, proj, size);
+                    hdgUse, pitchUse, proj, size);
                 if (!r.Valid)
                     continue;
+
+                // Marker↔creature alignment: the creature's placement
+                // elevation is computed once per candidate. Far targets
+                // keep the marker at the geographic bearing point; as the
+                // player closes in the marker blends onto the creature so
+                // aiming at the marker IS aiming at the treasure. The
+                // geographic position itself is never touched.
+                CharacterProfile cp = CharacterCatalog.For(v.Object);
+                float elev3d = r.RelPitchDeg;
+                if (_ar3DEnabled)
+                    elev3d = (float)SpatialIntelligence.ProfileElevationDeg(
+                        cp.Placement, v.DistanceMeters,
+                        _groundDrop, _airborneElev) - pitchUse;
+                float markerPitch = Mathf.Lerp(r.RelPitchDeg, elev3d,
+                    (float)SpatialIntelligence.MarkerAlignBlend(
+                        v.DistanceMeters, _markerAlignM));
+
                 if (target.HasValue && v.Object.Id == target.Value.Object.Id)
                 {
                     _focusR = r;
                     _focusValid = true;
                     _focusDist = v.DistanceMeters;
+                    float vHalfF = Mathf.Max(1f, proj.FovV * 0.5f);
+                    float halfHF = size.y * 0.5f;
+                    _focusMPos = new Vector2(r.Screen.x, markerPitch / vHalfF * halfHF);
+                    _focusMEdge = new Vector2(r.Edge.x, Mathf.Clamp(_focusMPos.y,
+                        -halfHF + proj.EdgeMargin, halfHF - proj.EdgeMargin));
                 }
 
                 int j = candCount++;
@@ -787,15 +553,73 @@ namespace OMK.App
                 _cands[j].View = i;
                 _cands[j].Dist = v.DistanceMeters;
                 _cands[j].R = r;
+                _cands[j].Profile = cp;
+                _cands[j].Elev3d = elev3d;
+                _cands[j].MarkerPitch = markerPitch;
+            }
+
+            // Dev sim target — a synthetic treasure running through the
+            // REAL projection/marker/3D pipeline (View index −1 resolves
+            // to _simView in the emit loop). No production data touched.
+            if (simActive && snap.HasPositionFix && candCount < _cands.Length)
+            {
+                if (_simObj == null)
+                    _simObj = new HuntObject
+                    {
+                        Id = "DIAG-TARGET",
+                        DisplayName = "DIAG TARGET",
+                        DiscoveryRadiusMeters = 15f,
+                        RewardPoints = 50,
+                        Tier = "DIAG"
+                    };
+                _simObj.Position = GeoMath.DestinationPoint(
+                    snap.Position, _diag.SimBearing, _diag.SimDist);
+                _simView = new HuntObjectView(_simObj, DiscoveryState.Discoverable,
+                    _diag.SimDist, _diag.SimBearing, 0f, true, 0f);
+                WorldProjection.Result r = WorldProjection.Project(
+                    snap.Position, _simObj.Position, hdgUse, pitchUse, proj, size);
+                if (r.Valid)
+                {
+                    CharacterProfile cp = CharacterCatalog.For(_simObj);
+                    float elev3d = r.RelPitchDeg;
+                    if (_ar3DEnabled)
+                        elev3d = (float)SpatialIntelligence.ProfileElevationDeg(
+                            cp.Placement, _diag.SimDist,
+                            _groundDrop, _airborneElev) - pitchUse;
+                    float markerPitch = Mathf.Lerp(r.RelPitchDeg, elev3d,
+                        (float)SpatialIntelligence.MarkerAlignBlend(
+                            _diag.SimDist, _markerAlignM));
+                    int j = candCount++;
+                    while (j > 0 && _cands[j - 1].Dist > _diag.SimDist)
+                    {
+                        _cands[j] = _cands[j - 1];
+                        j--;
+                    }
+                    _cands[j].View = -1;
+                    _cands[j].Dist = _diag.SimDist;
+                    _cands[j].R = r;
+                    _cands[j].Profile = cp;
+                    _cands[j].Elev3d = elev3d;
+                    _cands[j].MarkerPitch = markerPitch;
+                }
             }
 
             // Emit up to pool capacity, decluttering overlaps.
             int emit = 0;
             for (int i = 0; i < candCount && emit < _data.Length; i++)
             {
-                HuntObjectView v = views[_cands[i].View];
+                HuntObjectView v = _cands[i].View >= 0 ? views[_cands[i].View] : _simView;
                 WorldProjection.Result r = _cands[i].R;
-                Vector2 at = r.OnScreen ? r.Screen : r.Edge;
+                // Blended marker point — same yaw as the projection, pitch
+                // eased toward the creature's elevation at close range.
+                float vHalf = Mathf.Max(1f, proj.FovV * 0.5f);
+                float halfH = size.y * 0.5f;
+                float edgeY = halfH - proj.EdgeMargin;
+                Vector2 mScreen = new Vector2(r.Screen.x,
+                    _cands[i].MarkerPitch / vHalf * halfH);
+                Vector2 mEdge = new Vector2(r.Edge.x,
+                    Mathf.Clamp(mScreen.y, -edgeY, edgeY));
+                Vector2 at = r.OnScreen ? mScreen : mEdge;
 
                 bool cluttered = false;
                 for (int e = 0; e < emit; e++)
@@ -813,19 +637,26 @@ namespace OMK.App
                 bool revealed = v.State == DiscoveryState.Discoverable
                     || v.State == DiscoveryState.ClaimPending;
                 bool focused = target.HasValue && v.Object.Id == target.Value.Object.Id;
+                // In-range but the accuracy gate blocks the claim — the
+                // marker itself explains why, exactly where the eye is.
+                float accGate = _hunt?.Settings != null ? _hunt.Settings.requiredAccuracyMeters : 20f;
+                bool weakGps = v.State == DiscoveryState.Discoverable
+                    && snap.HorizontalAccuracyMeters > accGate;
 
                 _data[emit].Id = v.Object.Id;
                 _data[emit].Name = revealed ? CachedName(v.Object) : Terminology.T(StorylineRegistry.Current, "unknownSignal");
-                _data[emit].Chip = revealed
-                    ? v.Object.Tier
-                    : OMKTheme.StateLabel(v.State);
-                _data[emit].ChipBg = focused ? OMKTheme.Accent : OMKTheme.AccentDim;
+                _data[emit].Chip = weakGps
+                    ? "WEAK GPS"
+                    : revealed ? v.Object.Tier : OMKTheme.StateLabel(v.State);
+                _data[emit].ChipBg = focused
+                    ? OMKTheme.Accent
+                    : new Color(OMKTheme.AccentDim.r, OMKTheme.AccentDim.g, OMKTheme.AccentDim.b, 0.5f);
                 _data[emit].Accent = OMKTheme.StateColor(v.State);
                 _data[emit].Rarity = RarityColor(v.Object.RewardPoints);
                 _data[emit].DistMeters = v.DistanceMeters;
                 _data[emit].BearingDeg = (float)v.BearingDegrees;
-                _data[emit].Pos = r.Screen;
-                _data[emit].EdgePos = r.Edge;
+                _data[emit].Pos = mScreen;
+                _data[emit].EdgePos = mEdge;
                 _data[emit].OnScreen = r.OnScreen;
                 _data[emit].EdgeDir = r.EdgeDirX;
                 _data[emit].Scale = r.Scale;
@@ -833,22 +664,31 @@ namespace OMK.App
                 _data[emit].Focused = focused;
                 emit++;
 
+                // Capture the diagnosed target's marker points.
+                if (v.Object.Id == _diagWantId)
+                {
+                    _diagMarkPos = at;
+                    _diagMarkOn = r.OnScreen;
+                    _diagElev = _cands[i].Elev3d;
+                    _diagMkPitch = _cands[i].MarkerPitch;
+                }
+
                 // 3D creature — same direction the marker claims, placed
                 // per its profile (Grounded on the estimated floor,
                 // Floating on the horizon). On-screen only; edge/behind
                 // targets keep their UI marker alone.
                 if (_ar3DEnabled)
                 {
-                    CharacterProfile cp = CharacterCatalog.For(v.Object);
+                    CharacterProfile cp = _cands[i].Profile;
                     float dd = (float)SpatialIntelligence.DisplayDistanceMeters(
                         v.DistanceMeters, _ar3DMin, _ar3DMax);
-                    float ws = (float)SpatialIntelligence.WorldScale(dd, 10f);
-                    float elev3d = (float)SpatialIntelligence.ProfileElevationDeg(
-                        cp.Placement, v.DistanceMeters,
-                        _groundDrop, _airborneElev) - snap.CameraPitchDegrees;
+                    // Distance-aware scale — the creature LOOMS on approach
+                    // (apparent size grows), bounded and pop-free. Visual
+                    // only; the geographic anchor is untouched.
+                    float ws = (float)SpatialIntelligence.CreatureScale(dd, _scale);
                     _world3d.Set(emit - 1, r.OnScreen, v.Object.Id, cp,
-                        r.RelBearingDeg, elev3d, dd, ws, RarityColor(v.Object.RewardPoints),
-                        v.State);
+                        r.RelBearingDeg, _cands[i].Elev3d, dd, ws,
+                        RarityColor(v.Object.RewardPoints), v.State);
                     // Late-resolving async load → bind when it lands.
                     if (_world3d.NeedsModel(v.Object.Id)
                         && _charLib.TryGet(cp.CharacterId, out GameObject pf, out AnimationClip[] clips))
@@ -862,52 +702,87 @@ namespace OMK.App
             _markers.Apply(_data, emit, dt);
         }
 
+        // ── Dev diagnostics feed ──────────────────────────────────
+
         /// <summary>
-        /// Animated guidance arrow around the reticle: points from the
-        /// reticle toward the focused target's projected position (rim
-        /// position when off-screen/behind). Turns green when the target is
-        /// inside the alignment cone — the "point the phone here" cue.
-        /// Driven by the actual projected bearing/elevation, not a guess.
+        /// Pushes one value-type frame into the SpatialDiagnosticOverlay
+        /// each tick; the overlay refreshes its panel/log at ~2Hz. All
+        /// reads are on already-computed values — no extra math beyond a
+        /// proxy describe and one camera projection for the focus slot.
         /// </summary>
-        void UpdateGuidance(float dt)
+        void FeedDiagnostics(SpatialSnapshot snap, HuntObjectView? target, float dt)
         {
-            bool show = _guidanceEnabled && _showArrows && _worldActive && _focusValid;
-            _guideArrowRect.gameObject.SetActive(show);
-            _alignChip.gameObject.SetActive(
-                show && _focusR.OnScreen && Mathf.Abs(_focusR.RelBearingDeg) <= _alignYawDeg);
-            if (!show)
-                return;
+            if (_diag == null) return;
 
-            _guideT += dt;
-            Vector2 dst = _focusR.OnScreen ? _focusR.Screen : _focusR.Edge;
-            // Direction reticle (0, 90) → target. The arrow sprite is a
-            // chevron whose apex points DOWN at z=0 (OMKTheme.Arrow):
-            // apex direction after rotation z is (sin z, −cos z), so
-            // aligning to atan2 angle `ang` needs z = ang + 90 — using
-            // 90 − ang mirrors the arrow vertically and points the player
-            // AWAY from targets above/below the reticle.
-            Vector2 dir = dst - new Vector2(0f, 90f);
-            if (dir.sqrMagnitude < 1f)
-                dir = Vector2.up;
-            float ang = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
-            float rad = 175f + Mathf.Sin(_guideT * 3f) * 10f;
-            _guideArrowRect.anchoredPosition = new Vector2(0f, 90f)
-                + dir.normalized * rad;
-            // Smooth-rotate toward the target direction (no snapping).
-            float wantZ = ang + 90f;
-            _guideZ = Mathf.LerpAngle(_guideZ, wantZ, 1f - Mathf.Exp(-10f * dt));
-            _guideArrowRect.localEulerAngles = new Vector3(0f, 0f, _guideZ);
+            var f = new SpatialDiagnosticOverlay.Frame
+            {
+                GpsStatus = _gps != null ? _gps.Status.ToString() : "—",
+                HasPlayer = snap.HasPositionFix,
+                Player = snap.Position,
+                Virtual = snap.IsVirtualFix,
+                Accuracy = snap.HorizontalAccuracyMeters,
+                FixAge = snap.SecondsSinceFix,
+                LastAccepted = _gps != null ? _gps.LastAcceptedFix : null,
+                LastRejected = _gps != null ? _gps.LastRejectedFix : null,
+                Heading = snap.HeadingTrueDegrees,
+                CamPitch = snap.CameraPitchDegrees
+            };
 
-            bool aligned = _focusR.OnScreen && Mathf.Abs(_focusR.RelBearingDeg) <= _alignYawDeg;
-            // Inside ~1.5x discovery radius: heartbeat pulse + scale-up.
-            float disc = _hunt?.Settings != null ? _hunt.Settings.discoveryRadiusMeters : 15f;
-            bool near = _focusDist <= disc * 1.5;
-            float pulseRate = near ? 8f : 4f;
-            _guideArrowRect.localScale = Vector3.one * (near ? 1.2f + Mathf.Sin(_guideT * pulseRate) * 0.12f : 1f);
-            Color c = aligned || near ? OMKTheme.Ok : (_focusR.Behind ? OMKTheme.AccentDim : OMKTheme.Accent);
-            float a = aligned ? 1f : 0.60f + Mathf.Sin(_guideT * pulseRate) * 0.20f;
-            _guideArrow.color = new Color(c.r, c.g, c.b, a);
+            // NAV block — sim view while simming, else the focused target.
+            if (_diag.SimOn && _simObj != null)
+            {
+                f.HasTarget = true;
+                f.Target = _simObj.Position;
+                f.Distance = _diag.SimDist;
+                f.Bearing = _diag.SimBearing;
+                f.RelYaw = WrapDeg((float)(_diag.SimBearing - f.Heading));
+                f.ProxState = "SIM";
+            }
+            else if (target.HasValue && !double.IsNaN(target.Value.DistanceMeters)
+                && target.Value.State != DiscoveryState.Collected)
+            {
+                HuntObjectView v = target.Value;
+                f.HasTarget = true;
+                f.Target = v.Object.Position;
+                f.Distance = v.DistanceMeters;
+                f.Bearing = v.BearingDegrees;
+                f.RelYaw = v.RelativeHeadingDegrees;
+                f.ProxState = v.State.ToString();
+            }
+            f.Elev3d = _diagElev;
+            f.MarkerPitch = _diagMkPitch;
+            f.MarkerView = _diagMarkPos;
+            f.MarkerOnScreen = _diagMarkOn;
+
+            // 3D block — the proxy owning the diagnosed object.
+            if (_ar3DEnabled && _world3d != null && _diagWantId != null)
+            {
+                _world3d.DescribeProxies(_proxyBuf);
+                for (int i = 0; i < _proxyBuf.Count; i++)
+                {
+                    World3DLayer.ProxyDiag p = _proxyBuf[i];
+                    if (p.OwnerId != _diagWantId) continue;
+                    f.HasProxy = true;
+                    f.ProxyPos = p.ProxyPos;
+                    f.ModelPos = p.ModelPos;
+                    f.BoundsCenter = p.BoundsCenter;
+                    f.BoundsSize = p.BoundsSize;
+                    f.CamToProxy = p.CamToProxy;
+                    f.Scale = p.Scale;
+                    f.ModelActive = p.ModelActive;
+                    f.RendererVisible = p.RendererVisible;
+                    f.Clip = p.Clip;
+                    f.Mood = p.Mood;
+                    f.CharOnScreen = _world3d.WorldToView(p.ModelPos, out Vector2 cv);
+                    f.CharView = cv;
+                    break;
+                }
+            }
+
+            _diag.Push(in f);
+            _diag.Tick(dt, _world3d);
         }
+
 
         /// <summary>Rarity tint from reward points (heuristic thresholds).</summary>
         static Color RarityColor(int points)
@@ -932,106 +807,5 @@ namespace OMK.App
             }
             return name;
         }
-
-        // ── Progress ring + readout under the reticle ────────────────
-
-        ReadoutParts BuildProgressAndReadout(RectTransform screen)
-        {
-            Image progress = OMKTheme.ProgressRing(screen, "ClaimRing", 0f, 90f, 300f, OMKTheme.AccentBright);
-
-            var distance = OMKTheme.TextAt(screen, "Distance", "",
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(-160f, -120f), new Vector2(160f, -70f),
-                OMKTheme.Heading, TextAlignmentOptions.Center, OMKTheme.TextPrimary, FontStyles.Bold, 1f);
-            var hint = OMKTheme.TextAt(screen, "Hint", "",
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(-240f, -164f), new Vector2(240f, -126f),
-                OMKTheme.Caption, TextAlignmentOptions.Center, OMKTheme.TextSecondary, FontStyles.Bold, 3f);
-            return new ReadoutParts { Progress = progress, Distance = distance, Hint = hint };
-        }
-
-        // ── Collect button ──────────────────────────────────────────
-
-        CollectParts BuildCollect(RectTransform screen)
-        {
-            var button = OMKTheme.Button(screen, "Collect", Terminology.T(StorylineRegistry.Current, "collect"),
-                new Vector2(0f, 0f), new Vector2(1f, 0f),
-                new Vector2(OMKTheme.Margin + 40f, 60f), new Vector2(-OMKTheme.Margin - 40f, 156f),
-                true, out TMP_Text label);
-            button.onClick.AddListener(() =>
-            {
-                OMKSound.Play(OMKSound.Sfx.Click, 0.7f);
-                if (_targetId != null)
-                    _hunt?.TryInteract(_targetId);
-            });
-            return new CollectParts { Button = button, Label = label, Bg = button.targetGraphic as Image };
-        }
-
-        void UpdateCollect(HuntObjectView? target, SpatialSnapshot snap)
-        {
-            // Progress ring + button state + readouts.
-            float claim = target.HasValue && target.Value.State == DiscoveryState.ClaimPending
-                ? target.Value.ClaimProgress01 : 0f;
-            _progress.fillAmount = claim;
-            _progress.gameObject.SetActive(claim > 0f);
-            _wisp?.SetExcitement(claim);
-
-            bool hasFix = snap.HasPositionFix;
-            HuntSettings s = _hunt?.Settings;
-            float gate = s != null ? s.requiredAccuracyMeters : 20f;
-            bool accuracyOk = hasFix && snap.HorizontalAccuracyMeters <= gate;
-
-            if (!hasFix)
-            {
-                _distance.text = "";
-                _hint.text = "NO GPS FIX";
-                SetCollect(false, "WAITING FOR GPS");
-                return;
-            }
-
-            if (!target.HasValue)
-            {
-                _distance.text = "";
-                _hint.text = Terminology.T(StorylineRegistry.Current, "noSignals") + " IN RANGE";
-                SetCollect(false, "SCANNING");
-                return;
-            }
-
-            HuntObjectView v = target.Value;
-            _distance.text = v.DistanceMeters.ToString("F0") + " m" + (snap.IsVirtualFix ? " · SIM" : "");
-
-            switch (v.State)
-            {
-                case DiscoveryState.Discoverable:
-                    _hint.text = "TARGET REVEALED";
-                    if (!accuracyOk)
-                        SetCollect(false, "WEAK GPS");
-                    else
-                        SetCollect(true, Terminology.T(StorylineRegistry.Current, "collect"));
-                    break;
-                case DiscoveryState.ClaimPending:
-                    _hint.text = "CLAIMING…";
-                    SetCollect(false, "CLAIMING " + (claim * 100f).ToString("F0") + "%");
-                    OMKSound.ClaimTick();
-                    break;
-                case DiscoveryState.Nearby:
-                    _hint.text = snap.IsVirtualFix ? "WALK — TRAINING MODE" : "MOVE CLOSER";
-                    SetCollect(false, "OUT OF RANGE");
-                    break;
-                default:
-                    _hint.text = "SCANNING…";
-                    SetCollect(false, "SCANNING");
-                    break;
-            }
-        }
-
-        void SetCollect(bool interactable, string label)
-        {
-            _collect.interactable = interactable;
-            _collectLabel.text = label;
-            _collectBg.color = interactable ? OMKTheme.Accent : OMKTheme.PanelSoft;
-            _collectLabel.color = interactable ? new Color(0.10f, 0.07f, 0.04f, 1f) : OMKTheme.TextDisabled;
-        }
-
     }
 }

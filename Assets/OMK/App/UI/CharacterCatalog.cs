@@ -27,7 +27,10 @@ namespace OMK.App
         public PlacementProfile Placement;
         /// <summary>Yaw-billboard toward the camera (AR pet look).</summary>
         public bool FacePlayer;
-        /// <summary>Animation-clip name matchers (case-insensitive contains).</summary>
+        /// <summary>Exact imported clip names (case-insensitive); the
+        /// "Armature|" prefix may be omitted — an unmatched name logs a
+        /// warning and falls back instead of silently picking the first
+        /// substring hit.</summary>
         public string IdleClip, RevealClip, InteractClip, CollectClip;
         /// <summary>Tint applied to the procedural crystal fallback.</summary>
         public Color CrystalTint;
@@ -49,10 +52,10 @@ namespace OMK.App
             GroundOffset = 0f,
             Placement = PlacementProfile.Grounded,
             FacePlayer = true,
-            IdleClip = "idle",
-            RevealClip = "jump",
-            InteractClip = "eating",
-            CollectClip = "death",
+            IdleClip = "AnimalArmature|Idle",
+            RevealClip = "AnimalArmature|Jump_ToIdle",
+            InteractClip = "AnimalArmature|Eating",
+            CollectClip = "AnimalArmature|Death",
             CrystalTint = new Color(0.35f, 0.72f, 1f)
         };
 
@@ -64,10 +67,10 @@ namespace OMK.App
             GroundOffset = 0f,
             Placement = PlacementProfile.Floating,
             FacePlayer = true,
-            IdleClip = "flying_idle",
-            RevealClip = "yes",
-            InteractClip = "fast_flying",
-            CollectClip = "death",
+            IdleClip = "CharacterArmature|Flying_Idle",
+            RevealClip = "CharacterArmature|Yes",
+            InteractClip = "CharacterArmature|Fast_Flying",
+            CollectClip = "CharacterArmature|Death",
             CrystalTint = new Color(0.62f, 0.35f, 1f)
         };
 

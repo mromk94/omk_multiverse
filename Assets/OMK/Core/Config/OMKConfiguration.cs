@@ -34,6 +34,20 @@ namespace OMK.Core
         public float gpsUpdateDistanceMeters = 1f;
         public float gpsStartupTimeoutSeconds = 20f;
         public float gpsStaleFixSeconds = 5f;
+        [Tooltip("Absolute jump ceiling (m) for ordinary short-interval fixes — reported accuracy never inflates it.")]
+        public float gpsOutlierAbsoluteMeters = 15f;
+        [Tooltip("Plausible on-foot speed (m/s) for the movement budget and cap growth.")]
+        public float gpsMaxPlausibleSpeedMps = 5f;
+        [Tooltip("Update gap (s) after which a large jump may be accepted as a re-fix if accuracy improved.")]
+        public float gpsRefixGapSeconds = 4f;
+        [Tooltip("A re-fix requires the new accuracy to beat the held accuracy by at least this factor.")]
+        public float gpsRefixAccuracyRatio = 0.6f;
+        [Tooltip("Hard ceiling (m) for a re-fix jump.")]
+        public float gpsRefixMaxJumpMeters = 60f;
+        [Tooltip("Rejected fixes must cluster within this radius (m) to count toward a relocation.")]
+        public float gpsRelocationClusterMeters = 12f;
+        [Tooltip("Consecutive clustered outliers that prove a genuine relocation (e.g. vehicle).")]
+        public int gpsRelocationStreak = 4;
 
         [Header("Hunt")]
         [Tooltip("Player-to-object distance at which a hunt object becomes NEARBY (listed with distance and direction).")]
@@ -106,6 +120,24 @@ namespace OMK.Core
         public float groundDropMeters = 1.5f;
         [Tooltip("Elevation above the horizon for Airborne placement, degrees.")]
         public float airborneElevDeg = 14f;
+        [Tooltip("Distance (m) where the 2D marker starts blending onto the creature's elevation.")]
+        public float markerCreatureAlignMeters = 15f;
+        [Tooltip("Smallest creature world scale — far relics stay a subtle beacon, never invisible.")]
+        public float creatureScaleMin = 0.4f;
+        [Tooltip("Largest creature world scale — near relics can't swallow the view.")]
+        public float creatureScaleMax = 3f;
+        [Tooltip("Distance (m) at which the creature renders at scale 1.")]
+        public float creatureScaleReferenceMeters = 10f;
+        [Tooltip("Scale exponent inside the reference distance (<1 = looming on approach).")]
+        public float creatureScaleNearExponent = 0.4f;
+        [Tooltip("Scale exponent beyond the reference distance.")]
+        public float creatureScaleFarExponent = 0.55f;
+        [Tooltip("Distance (m) where the close-range presence boost begins.")]
+        public float creatureNearBoostStartMeters = 12f;
+        [Tooltip("Distance (m) where the close-range presence boost peaks.")]
+        public float creatureNearBoostEndMeters = 4f;
+        [Tooltip("Peak close-range presence multiplier (1 = none).")]
+        public float creatureNearBoostGain = 1.15f;
 
         /// <summary>Loads the resource asset, or creates defaults if absent.</summary>
         public static OMKConfiguration Load()

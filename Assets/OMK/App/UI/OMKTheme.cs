@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -50,6 +51,8 @@ namespace OMK.App
         static Sprite _knob;
         static Sprite _box;
         static Sprite _arrow;
+        static Sprite _navChevron;
+        static Sprite _trailStrip;
         static Sprite _glass;
         static Sprite _frame;
         static Sprite _fade;
@@ -65,6 +68,14 @@ namespace OMK.App
 
         /// <summary>Down chevron — direction indicators (rotate for other directions).</summary>
         public static Sprite Arrow => _arrow != null ? _arrow : _arrow = MakeArrowSprite();
+
+        /// <summary>Refined thin-stroke chevron with a soft halo — apex at bottom-centre
+        /// (same convention as <see cref="Arrow"/>). Tint for nav guidance.</summary>
+        public static Sprite NavChevron => _navChevron != null ? _navChevron : _navChevron = MakeNavChevronSprite();
+
+        /// <summary>Directional line strip — bright at texture-bottom, fading up,
+        /// soft side edges. Stretched into a luminous guide rail.</summary>
+        public static Sprite TrailStrip => _trailStrip != null ? _trailStrip : _trailStrip = MakeTrailStripSprite();
 
         /// <summary>Frosted-glass fill — vertical light gradient inside a rounded rect (tint white).</summary>
         public static Sprite Glass => _glass != null ? _glass : _glass = MakeGlassSprite();
@@ -137,6 +148,58 @@ namespace OMK.App
                 float d = Mathf.Min(DistToSeg(p, b, a), DistToSeg(p, a, c2));
                 byte al = (byte)(Mathf.Clamp01(stroke * 0.5f + 0.75f - d) * 255f);
                 px[y * w + x] = new Color32(255, 255, 255, al);
+            }
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            tex.SetPixels32(px); tex.Apply();
+            return Bake(tex, w, h, Vector4.zero);
+        }
+
+        /// <summary>
+        /// Thin luminous chevron: a crisp 3px core wrapped in a ~10px soft
+        /// halo, apex at bottom-centre. Drawn finer than <see cref="Arrow"/>
+        /// so it reads as a light trace rather than a solid arrowhead.
+        /// </summary>
+        static Sprite MakeNavChevronSprite()
+        {
+            const int w = 96, h = 72;
+            const float core = 1.5f, halo = 9f;
+            var px = new Color32[w * h];
+            var apex = new Vector2(w * 0.5f, 10f);
+            var left = new Vector2(14f, h - 10f);
+            var right = new Vector2(w - 14f, h - 10f);
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                var p = new Vector2(x, y);
+                float d = Mathf.Min(DistToSeg(p, left, apex), DistToSeg(p, apex, right));
+                float coreA = Mathf.Clamp01(core + 0.75f - d);
+                float haloA = Mathf.Clamp01(halo - d) * 0.30f;
+                byte a = (byte)(Mathf.Clamp01(coreA + haloA * (1f - coreA)) * 255f);
+                px[y * w + x] = new Color32(255, 255, 255, a);
+            }
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            tex.SetPixels32(px); tex.Apply();
+            return Bake(tex, w, h, Vector4.zero);
+        }
+
+        /// <summary>
+        /// Guide-rail strip: opaque at texture-bottom (near end when mapped
+        /// by the trail's 90° tilt), fading to clear at the top, with a
+        /// smooth side falloff so the line edges never aliased-step.
+        /// </summary>
+        static Sprite MakeTrailStripSprite()
+        {
+            const int w = 16, h = 64;
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float v = y / (float)(h - 1);            // 0 near → 1 far
+                float u = Mathf.Abs(x - (w - 1) * 0.5f) / ((w - 1) * 0.5f);
+                float side = Mathf.Pow(Mathf.Clamp01(1f - u), 1.6f);
+                float len = v * v;                       // bright near → clear far
+                byte a = (byte)(side * len * 255f);
+                px[y * w + x] = new Color32(255, 255, 255, a);
             }
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
             tex.SetPixels32(px); tex.Apply();
@@ -335,17 +398,58 @@ namespace OMK.App
             float diameter, float thickness, Color color, Color holeColor)
         {
             RectTransform root = Center(parent, name, x, y, diameter, diameter);
-            var outer = root.gameObject.AddComponent<Image>();
-            outer.sprite = Knob;
-            outer.color = color;
-            outer.raycastTarget = false;
+            // Opaque interior — painted first so the band stays on top.
+            // A transparent hole asks for a TRUE ring (no disc fill).
+            if (holeColor.a > 0.5f)
+            {
+                RectTransform hole = Center(root, "Hole", 0f, 0f, diameter - thickness * 2f, diameter - thickness * 2f);
+                var holeImg = hole.gameObject.AddComponent<Image>();
+                holeImg.sprite = Knob;
+                holeImg.color = holeColor;
+                holeImg.raycastTarget = false;
+            }
 
-            RectTransform hole = Center(root, "Hole", 0f, 0f, diameter - thickness * 2f, diameter - thickness * 2f);
-            var holeImg = hole.gameObject.AddComponent<Image>();
-            holeImg.sprite = Knob;
-            holeImg.color = holeColor;
-            holeImg.raycastTarget = false;
+            var band = root.gameObject.AddComponent<Image>();
+            band.sprite = RingSpriteFor(diameter, thickness);
+            band.color = color;
+            band.raycastTarget = false;
             return root;
+        }
+
+        static readonly Dictionary<int, Sprite> _ringSprites = new Dictionary<int, Sprite>();
+
+        /// <summary>
+        /// True ring band baked near display size — the interior is real
+        /// transparency, so thin rings over live video stay hollow (the
+        /// two-circle composite could only occlude with an opaque hole).
+        /// Cached per (diameter bucket × band px).
+        /// </summary>
+        static Sprite RingSpriteFor(float diameter, float thickness)
+        {
+            int n = Mathf.Clamp((Mathf.RoundToInt(diameter) + 15) / 32 * 32, 64, 512);
+            int bandPx = Mathf.Clamp(Mathf.RoundToInt(thickness), 1, 64);
+            int key = n * 1024 + bandPx;
+            if (_ringSprites.TryGetValue(key, out Sprite s)) return s;
+            s = MakeRingSprite(n, bandPx);
+            _ringSprites[key] = s;
+            return s;
+        }
+
+        static Sprite MakeRingSprite(int n, int bandPx)
+        {
+            float c = (n - 1) * 0.5f, r = n * 0.5f - 1f;
+            float inner = r - bandPx;
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float d = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c));
+                byte a = (byte)(Mathf.Clamp01(d - inner) * Mathf.Clamp01(r - d) * 255f);
+                px[y * n + x] = new Color32(255, 255, 255, a);
+            }
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            tex.SetPixels32(px); tex.Apply();
+            return Bake(tex, n, n, Vector4.zero);
         }
 
         /// <summary>Radial-360 fill ring used for progress; set fillAmount 0..1.</summary>

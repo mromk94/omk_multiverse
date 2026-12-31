@@ -60,6 +60,7 @@ namespace OMK.App
 
             public string Id;
             public string Chip;
+            public string NameStr;
             public readonly System.Text.StringBuilder MetaSb = new System.Text.StringBuilder(32);
             public int MetaKey = -1;
             public Vector2 Cur;
@@ -198,6 +199,14 @@ namespace OMK.App
                     .Append(((int)(d.BearingDeg + 0.5f)) % 360)
                     .Append('°');
                 m.Meta.SetText(m.MetaSb);
+            }
+
+            // Name re-binds on reveal state too — a Nearby→Discoverable
+            // flip swaps "UNKNOWN TRACE" for the real name on the same id.
+            if (!ReferenceEquals(m.NameStr, d.Name))
+            {
+                m.NameStr = d.Name;
+                m.Name.text = d.Name;
             }
 
             if (!ReferenceEquals(m.Chip, d.Chip))

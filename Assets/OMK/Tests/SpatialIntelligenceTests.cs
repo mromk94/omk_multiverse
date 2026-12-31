@@ -129,6 +129,136 @@ namespace OMK.Tests
             Assert.Less(near, far);
         }
 
+        // ── Marker↔creature alignment blend ──────────────────────
+
+        const double AlignStart = 15.0;
+
+        [Test]
+        public void MarkerAlignBlend_Far_IsZero()
+        {
+            Assert.AreEqual(0.0,
+                SpatialIntelligence.MarkerAlignBlend(40.0, AlignStart), Tol);
+            Assert.AreEqual(0.0,
+                SpatialIntelligence.MarkerAlignBlend(20.0, AlignStart), Tol);
+        }
+
+        [Test]
+        public void MarkerAlignBlend_AtStart_IsZero()
+        {
+            Assert.AreEqual(0.0,
+                SpatialIntelligence.MarkerAlignBlend(15.0, AlignStart), Tol);
+        }
+
+        [Test]
+        public void MarkerAlignBlend_MidRange_IsPartial()
+        {
+            double b = SpatialIntelligence.MarkerAlignBlend(10.0, AlignStart);
+            Assert.Greater(b, 0.2);
+            Assert.Less(b, 0.5); // ~0.32 — easing in, not snapped
+        }
+
+        [Test]
+        public void MarkerAlignBlend_Close_NearlyComplete()
+        {
+            double b = SpatialIntelligence.MarkerAlignBlend(5.0, AlignStart);
+            Assert.Greater(b, 0.8);
+            Assert.LessOrEqual(b, 1.0);
+        }
+
+        [Test]
+        public void MarkerAlignBlend_AtFeet_IsOne()
+        {
+            Assert.AreEqual(1.0,
+                SpatialIntelligence.MarkerAlignBlend(1.5, AlignStart), Tol);
+            Assert.Greater(SpatialIntelligence.MarkerAlignBlend(2.0, AlignStart), 0.95);
+        }
+
+        [Test]
+        public void MarkerAlignBlend_Monotonic_ApproachNeverDecreases()
+        {
+            double prev = -1.0;
+            foreach (double d in new[] { 40.0, 20.0, 15.0, 10.0, 5.0, 2.0 })
+            {
+                double b = SpatialIntelligence.MarkerAlignBlend(d, AlignStart);
+                Assert.GreaterOrEqual(b, prev);
+                prev = b;
+            }
+        }
+
+        [Test]
+        public void MarkerAlignBlend_NaN_IsZero()
+        {
+            Assert.AreEqual(0.0,
+                SpatialIntelligence.MarkerAlignBlend(double.NaN, AlignStart), Tol);
+        }
+
+        // ── Creature distance-aware scale ─────────────────────────
+
+        static SpatialIntelligence.CreatureScaleParams ScaleP => new SpatialIntelligence.CreatureScaleParams
+        {
+            Min = 0.4f, Max = 3f, ReferenceMeters = 10f,
+            NearExponent = 0.4f, FarExponent = 0.55f,
+            BoostStartMeters = 12f, BoostEndMeters = 4f, BoostGain = 1.15f
+        };
+
+        static double ApparentSize(double dist)
+        {
+            return SpatialIntelligence.CreatureScale(dist, ScaleP) / dist;
+        }
+
+        [Test]
+        public void CreatureScale_Approach_Looms()
+        {
+            // Apparent (angular) size grows monotonically as the player
+            // closes in — the looming cue constant-size scaling lacked.
+            double prev = -1.0;
+            foreach (double d in new[] { 60.0, 40.0, 20.0, 10.0, 5.0, 3.0 })
+            {
+                double a = ApparentSize(d);
+                Assert.Greater(a, prev);
+                prev = a;
+            }
+        }
+
+        [Test]
+        public void CreatureScale_Reference_IsOne()
+        {
+            Assert.AreEqual(1.0,
+                SpatialIntelligence.CreatureScale(10.0, ScaleP), 0.06);
+        }
+
+        [Test]
+        public void CreatureScale_Clamps()
+        {
+            Assert.AreEqual(0.4, SpatialIntelligence.CreatureScale(0.01, ScaleP), Tol);
+            Assert.AreEqual(3.0, SpatialIntelligence.CreatureScale(500.0, ScaleP), Tol);
+        }
+
+        [Test]
+        public void CreatureScale_Continuous_AcrossReference()
+        {
+            // No pop where the near/far exponents meet.
+            double near = SpatialIntelligence.CreatureScale(9.9, ScaleP);
+            double far = SpatialIntelligence.CreatureScale(10.1, ScaleP);
+            Assert.AreEqual(near, far, 0.05);
+        }
+
+        [Test]
+        public void CreatureScale_NearBoost_SubtleAndSmooth()
+        {
+            // The boost is exactly its configured gain at the end point —
+            // a gentle lift, never a jump.
+            var noBoost = ScaleP;
+            noBoost.BoostGain = 1f;
+            double withBoost = SpatialIntelligence.CreatureScale(4.0, ScaleP);
+            double without = SpatialIntelligence.CreatureScale(4.0, noBoost);
+            Assert.AreEqual(1.15, withBoost / without, 0.02);
+            // Outside the band the boost is gone.
+            Assert.AreEqual(
+                SpatialIntelligence.CreatureScale(40.0, noBoost),
+                SpatialIntelligence.CreatureScale(40.0, ScaleP), Tol);
+        }
+
         // ── Anchoring honesty ────────────────────────────────────
 
         [Test]

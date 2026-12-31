@@ -100,6 +100,63 @@ namespace OMK.Spatial
         }
 
         /// <summary>
+        /// 0..1 blend that slides the 2D targeting marker onto the 3D
+        /// creature's elevation as the player closes in. Far targets keep
+        /// the marker at the geographic bearing point (horizon level);
+        /// near targets place it on the creature so the indicator and the
+        /// visible body share one spot. Smoothstep — no abrupt jumps.
+        /// <paramref name="startMeters"/> is where the blend begins.
+        /// </summary>
+        public static double MarkerAlignBlend(double distMeters, double startMeters)
+        {
+            if (double.IsNaN(distMeters)) return 0.0;
+            double span = Math.Max(startMeters - 1.5, 0.5);
+            double t = Math.Max(0.0, Math.Min(1.0, (distMeters - 1.5) / span));
+            return 1.0 - t * t * (3.0 - 2.0 * t);
+        }
+
+        /// <summary>Tunable creature-scaling model — one row of config.</summary>
+        public struct CreatureScaleParams
+        {
+            /// <summary>Hard bounds on world scale — never gigantic or invisible.</summary>
+            public float Min;
+            public float Max;
+            /// <summary>Distance (m) at which world scale = 1.</summary>
+            public float ReferenceMeters;
+            /// <summary>Scale exponent inside the reference distance — &lt;1
+            /// means the creature looms as the player approaches.</summary>
+            public float NearExponent;
+            /// <summary>Scale exponent beyond the reference distance — far
+            /// creatures stay small but don't vanish entirely.</summary>
+            public float FarExponent;
+            /// <summary>Distance band (m) over which a gentle presence boost
+            /// eases in while entering claim range — no abrupt pops.</summary>
+            public float BoostStartMeters;
+            public float BoostEndMeters;
+            /// <summary>Peak multiplier of the presence boost (1 = none).</summary>
+            public float BoostGain;
+        }
+
+        /// <summary>
+        /// Distance-aware world scale: apparent (angular) size GROWS as the
+        /// player approaches — the looming cue the old constant-size model
+        /// lacked — while clamps + a smooth near-range presence boost keep
+        /// it believable and pop-free. Visual only: the geographic anchor
+        /// is never touched.
+        /// </summary>
+        public static double CreatureScale(double displayDist, in CreatureScaleParams p)
+        {
+            double r = Math.Max(p.ReferenceMeters, 0.1);
+            double d = Math.Max(displayDist, 0.1);
+            double e = d <= r ? p.NearExponent : p.FarExponent;
+            double ws = Math.Pow(d / r, e);
+            double t = (d - p.BoostEndMeters) / Math.Max(p.BoostStartMeters - p.BoostEndMeters, 0.5);
+            t = Math.Max(0.0, Math.Min(1.0, t));
+            double boost = 1.0 + (p.BoostGain - 1.0) * (1.0 - t * t * (3.0 - 2.0 * t));
+            return Math.Max(p.Min, Math.Min(p.Max, ws * boost));
+        }
+
+        /// <summary>
         /// Uniform world scale that keeps the apparent (angular) size of
         /// an object roughly constant while preserving a mild distance
         /// cue — an object at display distance <paramref name="displayDist"/>
